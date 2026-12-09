@@ -29,12 +29,11 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SavingsTransactionSheet(title: String, example: Boolean, onDismiss: () -> Unit) {
+internal fun SavingsTransactionSheet(title: String, history: List<com.geldburn.app.data.LedgerEntry>, busy: Boolean, onSave: (Boolean, Long, String, String) -> Unit, onDismiss: () -> Unit) {
     var deposit by rememberSaveable { mutableStateOf(true) }
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     var dateValue by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
-    var notice by remember { mutableStateOf(false) }
     val date = LocalDate.parse(dateValue)
     val context = LocalContext.current
     val locale = Locale.forLanguageTag("id-ID")
@@ -70,38 +69,35 @@ internal fun SavingsTransactionSheet(title: String, example: Boolean, onDismiss:
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Nominal Rupiah" })
             Text("Catatan", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            OutlinedTextField(note, { note = it.take(500) }, placeholder = { Text(if (deposit) "Contoh: sisihkan gaji" else "Contoh: kebutuhan mendadak") },
+            OutlinedTextField(note, { note = it.take(500) }, placeholder = { Text("Catatan transaksi") },
                 shape = RoundedCornerShape(15.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color(0xFFFFFDF4), focusedContainerColor = Color(0xFFFFFDF4)),
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Catatan transaksi tabungan" })
             HorizontalDivider(color = Ink.copy(alpha = .12f))
             Text("Riwayat tabungan", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            if (example) {
-                Text("Data contoh · ketuk untuk mengisi", fontSize = 11.sp, color = Ink.copy(alpha = .65f))
+            if (history.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().heightIn(max = 116.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(true to "Sisihkan gaji", false to "Kebutuhan mendadak").forEach { (wasDeposit, oldNote) ->
-                        val oldAmount = if (wasDeposit) 500000L else 100000L
+                    history.sortedByDescending { it.date }.forEach { entry ->
+                        val wasDeposit = !entry.income
+                        val oldNote = entry.note
+                        val oldAmount = entry.amount
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFE4D8EF))
                             .clickable(onClickLabel = "Gunakan transaksi $oldNote") { deposit = wasDeposit; amount = oldAmount.toString(); note = oldNote }
                             .padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Glyph("history", Modifier.size(19.dp), Color(0xFF674A79))
                             Column(Modifier.weight(1f)) {
                                 Text(oldNote, fontSize = 12.sp)
-                                Text("${if (wasDeposit) "Setor" else "Tarik"} · ${LocalDate.now().minusDays(if (wasDeposit) 2 else 1).format(DateTimeFormatter.ofPattern("d MMM", locale))}", fontSize = 10.sp)
+                                Text("${if (wasDeposit) "Setor" else "Tarik"} · ${LocalDate.parse(entry.date).format(DateTimeFormatter.ofPattern("d MMM", locale))}", fontSize = 10.sp)
                             }
                             Text("${if (wasDeposit) "+" else "−"}Rp${java.text.NumberFormat.getIntegerInstance(locale).format(oldAmount)}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             } else Text("Belum ada riwayat tabungan.", fontSize = 12.sp, color = Ink.copy(alpha = .65f))
-            Text("Pratinjau · saldo belum dipindahkan.", fontSize = 11.sp)
-            Button(onClick = { notice = true }, enabled = (amount.toLongOrNull() ?: 0) > 0,
+            Button(onClick = { onSave(deposit, amount.toLong(), note, dateValue) }, enabled = !busy && (amount.toLongOrNull() ?: 0) > 0,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(24.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) {
                 Text(if (deposit) "Setor ke tabungan" else "Tarik ke saldo utama")
             }
         }
     }
-    if (notice) AlertDialog(onDismissRequest = { notice = false }, containerColor = Paper,
-        title = { Text("Pratinjau transaksi") }, text = { Text("Transaksi belum disimpan dan saldo tidak berubah.") },
-        confirmButton = { TextButton(onClick = { notice = false; onDismiss() }) { Text("Mengerti") } })
 }
