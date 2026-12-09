@@ -25,19 +25,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.geldburn.app.R
 import com.geldburn.app.ui.*
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsScreen(onBack: () -> Unit) {
+    val settingsContext = LocalContext.current
+    val periodDb = remember { com.geldburn.app.data.GeldburnDatabase.get(settingsContext) }
+    val periodRecords by periodDb.ledger().periods().collectAsState(initial = emptyList())
+    val periodScope = rememberCoroutineScope()
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
-    var name by rememberSaveable { mutableStateOf("Teman Geldburn") }
+    val preferences = remember { com.geldburn.app.data.PreferencesStore(settingsContext) }
+    val saved by preferences.values.collectAsState(initial = com.geldburn.app.data.AppPreferences())
+    val name = saved.name
     var draftName by rememberSaveable { mutableStateOf("") }
-    var theme by rememberSaveable { mutableStateOf("Ikuti sistem") }
-    var hide by rememberSaveable { mutableStateOf(false) }
+    val theme = saved.theme
+    val hide = saved.hide
     var period by rememberSaveable { mutableStateOf("Bulanan kalender") }
     var day by rememberSaveable { mutableStateOf("25") }
-    var defaultRange by rememberSaveable { mutableStateOf("Bulanan") }
-    var avatar by rememberSaveable { mutableIntStateOf(0) }
+    val defaultRange = saved.range
+    val avatar = saved.avatar
     var notice by remember { mutableStateOf<String?>(null) }
     val avatarColors = listOf(Purple, Color(0xFFB7D3E8), Color(0xFFD9E1CD), Yellow)
     val context = LocalContext.current
@@ -62,27 +69,26 @@ internal fun SettingsScreen(onBack: () -> Unit) {
             }
             Text("Profil lokal · tanpa akun atau login", fontSize = 11.sp, color = Color.White.copy(alpha = .85f))
         }
-        Text("Pratinjau pengaturan · pilihan belum diterapkan ke aplikasi", fontSize = 11.sp, color = Ink.copy(alpha = .7f))
         SettingsGroup("Tampilan", Color(0xFFD9E1CD), "income") {
             SettingsRow("appearance", "Tema aplikasi", theme) { sheet = "Tema aplikasi" }
             SettingsRow("eye-closed", "Privasi nominal", if (hide) "Sembunyikan saat dibuka" else "Tampilkan saat dibuka") { sheet = "Privasi nominal" }
         }
         SettingsGroup("Periode & laporan", Yellow, "categories") {
-            SettingsRow("calendar", "Periode pencatatan", if (period == "Periode khusus") "Mulai tanggal $day" else period) { sheet = "Periode pencatatan" }
+            SettingsRow("calendar", "Periode pencatatan", if (period == "Periode khusus") "Mulai tanggal $day" else period) { val anchor = periodRecords.lastOrNull()?.anchor ?: 1; period = if (anchor == 1) "Bulanan kalender" else "Periode khusus"; day = anchor.toString(); sheet = "Periode pencatatan" }
             SettingsRow("range-list", "Rentang default laporan", defaultRange) { sheet = "Rentang default laporan" }
         }
         SettingsGroup("Data & cadangan", Color(0xFFB7D3E8), "heatmap") {
-            SettingsRow("backup", "Backup data", "Cadangan terakhir: belum ada") { sheet = "Backup data" }
+            SettingsRow("backup", "Backup data", if (saved.lastBackup == 0L) "Cadangan terakhir: belum ada" else java.text.DateFormat.getDateTimeInstance().format(java.util.Date(saved.lastBackup))) { sheet = "Backup data" }
             SettingsRow("restore", "Restore data", "Pulihkan dari file cadangan") { sheet = "Restore data" }
         }
         SettingsGroup("Keamanan", Color(0xFFE4D8EF), "income") {
-            SettingsRow("lock", "Kunci aplikasi", "Biometrik atau PIN perangkat · belum aktif") { sheet = "Kunci aplikasi" }
+            SettingsRow("lock", "Kunci aplikasi", if (saved.locked) "Aktif" else "Nonaktif") { sheet = "Kunci aplikasi" }
         }
         SettingsGroup("Bantuan & tentang", Color(0xFFEBD5C2), "heatmap") {
             SettingsRow("guide", "Panduan singkat", "Catat, pahami, dan sisihkan") { sheet = "Panduan singkat" }
             SettingsRow("privacy", "Privasi", "Data lokal dan izin perangkat") { sheet = "Privasi" }
             SettingsRow("license", "Lisensi & atribusi", "Font dan ilustrasi") { sheet = "Lisensi & atribusi" }
-            SettingsRow("info", "Versi aplikasi", "Geldburn $version · prototipe") { sheet = "Tentang Geldburn" }
+            SettingsRow("info", "Versi aplikasi", "Geldburn $version") { sheet = "Tentang Geldburn" }
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xFFF0D4CB)).padding(18.dp)) {
             SettingsRow("delete", "Hapus semua data", "Tindakan permanen · perlu konfirmasi", Color(0xFF883F3C)) { sheet = "Hapus semua data" }
@@ -98,15 +104,13 @@ internal fun SettingsScreen(onBack: () -> Unit) {
             HorizontalDivider(color = Ink.copy(alpha = .15f))
             when (sheet) {
                 "Nama panggilan" -> {
-                    Text("Nama untuk sapaan di Beranda. Saat ini hanya mengubah pratinjau profil.", fontSize = 13.sp)
                     OutlinedTextField(draftName, { draftName = it.take(40) }, label = { Text("Nama panggilan") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp))
-                    Button(onClick = { name = draftName.trim(); sheet = null }, enabled = draftName.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Simpan pratinjau") }
+                    Button(onClick = { periodScope.launch { preferences.text("name", draftName.trim()); sheet = null } }, enabled = draftName.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Simpan") }
                 }
                 "Avatar" -> {
-                    Text("Pilih warna latar avatar. Pilihan ilustrasi lain menyusul.", fontSize = 13.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         avatarColors.forEachIndexed { index, color ->
-                            Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(color).clickable { avatar = index }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(color).clickable { periodScope.launch { preferences.avatar(index) } }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Image(painterResource(R.drawable.joy_profile), contentDescription = "Avatar ${listOf("ungu", "biru", "hijau", "kuning")[index]}", modifier = Modifier.fillMaxWidth().aspectRatio(1f))
                                 Text(if (avatar == index) "Dipilih" else "Pilih", fontSize = 10.sp, color = if (index == 0) Color.White else Ink)
                             }
@@ -114,50 +118,43 @@ internal fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
                 "Tema aplikasi" -> {
-                    Text("Pilihan pratinjau. Tema global dan mode gelap belum diterapkan.", fontSize = 13.sp)
-                    listOf("Ikuti sistem", "Terang", "Gelap").forEach { option -> SettingsChoice(option, theme == option) { theme = option } }
+                    listOf("Ikuti sistem", "Terang", "Gelap").forEach { option -> SettingsChoice(option, theme == option) { periodScope.launch { preferences.text("theme", option) } } }
                 }
                 "Privasi nominal" -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Sembunyikan nominal saat aplikasi dibuka", modifier = Modifier.weight(1f), fontSize = 14.sp)
-                        Switch(checked = hide, onCheckedChange = { hide = it })
+                        Switch(checked = hide, onCheckedChange = { value -> periodScope.launch { preferences.setHideAmounts(value) } })
                     }
-                    Text("Pilihan pratinjau, belum memengaruhi kartu saldo atau tabungan.", fontSize = 12.sp)
                 }
                 "Periode pencatatan" -> {
                     listOf("Bulanan kalender", "Periode khusus").forEach { option -> SettingsChoice(option, period == option) { period = option } }
                     if (period == "Periode khusus") {
                         OutlinedTextField(day, { if (it.length <= 2 && it.all { char -> char in '0'..'9' }) day = it }, label = { Text("Tanggal mulai (1–28)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth(), isError = day.toIntOrNull() !in 1..28)
                         val d = day.toIntOrNull()
-                        if (d in 1..28) Text(if (d == 1) "Contoh: 1 Januari–31 Januari" else "Contoh: $d Januari–${d!! - 1} Februari", fontSize = 13.sp)
+                        if (d in 1..28) Text(if (d == 1) "1 Januari–31 Januari" else "$d Januari–${d!! - 1} Februari", fontSize = 13.sp)
                     } else Text("Tanggal 1 sampai hari terakhir setiap bulan.", fontSize = 13.sp)
-                    Text("Mengubah periode tidak mereset saldo atau menghapus transaksi. Batas tanggal 1–28 masih rancangan; waktu berlakunya perubahan belum ditetapkan.", fontSize = 12.sp)
-                    Button(onClick = { notice = "Pengaturan periode masih pratinjau. Jadwal dan transaksi belum berubah." }, enabled = period != "Periode khusus" || day.toIntOrNull() in 1..28, modifier = Modifier.fillMaxWidth()) { Text("Tinjau perubahan") }
+                    Button(onClick = { periodScope.launch { try { com.geldburn.app.data.Periods.change(periodDb, if (period == "Bulanan kalender") 1 else day.toInt()); sheet = null } catch (_: Exception) { notice = "Periode gagal disimpan." } } }, enabled = period != "Periode khusus" || day.toIntOrNull() in 1..28, modifier = Modifier.fillMaxWidth()) { Text("Simpan perubahan") }
                 }
                 "Rentang default laporan" -> {
-                    listOf("Harian", "Mingguan", "Bulanan", "Periode").forEach { option -> SettingsChoice(option, defaultRange == option) { defaultRange = option } }
-                    Text("Pilihan belum diterapkan pada halaman Laporan.", fontSize = 12.sp)
+                    listOf("Harian", "Mingguan", "Bulanan", "Periode").forEach { option -> SettingsChoice(option, defaultRange == option) { periodScope.launch { preferences.text("range", option) } } }
                 }
                 "Backup data" -> {
-                    Text("Simpan transaksi, tabungan, target, riwayat, dan pengaturan dalam satu file cadangan.", fontSize = 14.sp)
-                    Text("Cadangan terakhir: belum ada", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text("Nantinya lokasi file dipilih melalui penyimpanan Android. Belum ada file yang dibuat pada pratinjau ini.", fontSize = 12.sp)
-                    Button(onClick = { notice = "Backup belum tersedia. Tidak ada file yang dibuat." }, modifier = Modifier.fillMaxWidth()) { Text("Buat backup") }
+                    BackupActions(restore = false)
                 }
                 "Restore data" -> {
                     Text("Pemulihan akan menggantikan data saat ini, bukan menggabungkannya.", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text("Alur yang direncanakan: pilih file → periksa isi cadangan → backup data lama → konfirmasi penggantian.", fontSize = 13.sp)
-                    Text("Pratinjau ini belum membaca file atau mengganti data.", fontSize = 12.sp)
-                    Button(onClick = { notice = "Restore belum tersedia. Tidak ada file yang dibaca atau data yang diganti." }, modifier = Modifier.fillMaxWidth()) { Text("Pilih file backup") }
+                    BackupActions(restore = true)
                 }
                 "Kunci aplikasi" -> {
-                    Text("Gunakan biometrik atau PIN perangkat Android, tanpa membuat password baru.", fontSize = 14.sp)
-                    Text("Belum aktif. Pratinjau ini tidak mengunci atau melindungi akses aplikasi.", fontSize = 12.sp)
-                    Button(onClick = { notice = "Kunci aplikasi belum tersedia. Biometrik dan PIN perangkat belum diminta." }, modifier = Modifier.fillMaxWidth()) { Text("Atur keamanan") }
+                    Switch(checked = saved.locked, onCheckedChange = { enabled ->
+                        val manager = context.getSystemService(android.content.Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+                        if (enabled && !manager.isDeviceSecure) notice = "Atur PIN atau password perangkat terlebih dahulu."
+                        else periodScope.launch { preferences.boolean("locked", enabled) }
+                    })
                 }
                 "Panduan singkat" -> {
                     Text("Catat uang harian", fontWeight = FontWeight.ExtraBold)
-                    Text("Pilih kategori di Beranda, lalu isi nominal, catatan, dan tanggal. Form masih pratinjau.", fontSize = 13.sp)
+                    Text("Pilih kategori di Beranda, lalu isi nominal, catatan, dan tanggal. Ketuk transaksi di Laporan untuk edit atau hapus. Transaksi masa depan memengaruhi saldo saat tanggalnya tiba.", fontSize = 13.sp)
                     Text("Baca laporan", fontWeight = FontWeight.ExtraBold)
                     Text("Lihat Transaksi atau Grafik. Pilih jenis rentang di kiri dan bulan atau minggu sebelumnya di kanan tab Grafik.", fontSize = 13.sp)
                     Text("Sisihkan lewat Tabungan", fontWeight = FontWeight.ExtraBold)
@@ -165,11 +162,11 @@ internal fun SettingsScreen(onBack: () -> Unit) {
                 }
                 "Privasi" -> {
                     Text("Tanpa login atau sinkronisasi cloud", fontWeight = FontWeight.ExtraBold)
-                    Text("Geldburn dirancang lokal di perangkat. Saat ini transaksi masih data contoh; penyimpanan keuangan permanen belum tersedia.", fontSize = 13.sp)
+                    Text("Transaksi manual disimpan lokal di perangkat. Laporan dan Tabungan menggunakan transaksi yang tersimpan. Menghapus aplikasi dapat menghilangkan transaksi. Simpan backup di luar penyimpanan aplikasi.", fontSize = 13.sp)
                     Text("Mikrofon", fontWeight = FontWeight.ExtraBold)
-                    Text("Fitur suara belum aktif. Nantinya izin diminta saat digunakan. Pemrosesan suara Android belum tentu sepenuhnya offline.", fontSize = 13.sp)
+                    Text("Input suara menggunakan layanan pengenalan Android. Pemrosesan belum tentu offline; akses mikrofon dikelola layanan tersebut.", fontSize = 13.sp)
                     Text("File cadangan", fontWeight = FontWeight.ExtraBold)
-                    Text("Simpan cadangan di tempat aman. Format, enkripsi, dan implementasi backup masih belum tersedia.", fontSize = 13.sp)
+                    Text("Simpan cadangan di tempat aman. File dienkripsi dengan password. Password yang terlupa tidak dapat dipulihkan.", fontSize = 13.sp)
                 }
                 "Lisensi & atribusi" -> {
                     Text("Tipografi: Nunito dan Manrope. Avatar saat ini berupa ilustrasi vektor khusus Geldburn; aset Notionists lama tetap disertakan dengan atribusinya.", fontSize = 13.sp)
@@ -181,19 +178,22 @@ internal fun SettingsScreen(onBack: () -> Unit) {
                 "Tentang Geldburn" -> {
                     Text("Geldburn $version", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                     Text("Pencatatan uang harian dan tabungan pribadi. Android · Rupiah · Bahasa Indonesia.", fontSize = 14.sp)
-                    Text("Tahap prototipe UI. Belum digunakan sebagai buku keuangan sungguhan.", fontSize = 12.sp)
+                    Text("Transaksi dan tabungan tersimpan lokal di perangkat.", fontSize = 12.sp)
                 }
                 "Hapus semua data" -> {
-                    Text("Semua transaksi, tabungan, dan pengaturan akan dihapus saat fitur ini tersedia.", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text("Buat backup terlebih dahulu. Implementasi final memerlukan konfirmasi eksplisit sebelum menghapus. Saat ini tidak ada data yang akan dihapus.", fontSize = 13.sp)
-                    Button(onClick = { notice = "Penghapusan belum tersedia. Semua data pratinjau tetap utuh." }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF883F3C)), modifier = Modifier.fillMaxWidth()) { Text("Tinjau penghapusan") }
+                    var confirmation by remember { mutableStateOf("") }
+                    OutlinedTextField(confirmation, { confirmation = it }, label = { Text("Ketik HAPUS untuk konfirmasi") }, modifier = Modifier.fillMaxWidth())
+                    Button(enabled = confirmation == "HAPUS", onClick = { periodScope.launch {
+                        try { com.geldburn.app.data.BackupStore(context).replace(com.geldburn.app.data.BackupStore.Snapshot(emptyList(), emptyList(), emptyList())); preferences.clear(); sheet = null }
+                        catch (_: Exception) { notice = "Penghapusan gagal." }
+                    } }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF883F3C)), modifier = Modifier.fillMaxWidth()) { Text("Hapus semua data") }
                 }
             }
             Spacer(Modifier.height(8.dp))
         }
     }
     notice?.let { message -> AlertDialog(onDismissRequest = { notice = null }, containerColor = Paper,
-        title = { Text("Pratinjau pengaturan") }, text = { Text(message) },
+        title = { Text("Pengaturan") }, text = { Text(message) },
         confirmButton = { TextButton(onClick = { notice = null }) { Text("Mengerti") } }) }
 }
 
