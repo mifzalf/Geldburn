@@ -1,5 +1,15 @@
 package com.geldburn.app.ui.overview
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.StrokeCap
@@ -17,6 +27,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -36,6 +49,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -97,7 +113,7 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
     var notice by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         modifier = modifier,
-        containerColor = Paper,
+        containerColor = if (page == "Laporan") Purple else Paper,
         bottomBar = {
             Box {
                 // Soft white haze behind navigation, not on its icons or touch targets.
@@ -138,7 +154,7 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
             // Only the top inset clips the viewport; content scrolls behind the floating nav.
             Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 22.dp, end = 22.dp, top = 24.dp,
+                .padding(start = if (page == "Laporan") 10.dp else 22.dp, end = if (page == "Laporan") 10.dp else 22.dp, top = 24.dp,
                     // The 64 dp haze is an overlay, not extra clearance below the last card.
                     bottom = (padding.calculateBottomPadding() - 64.dp).coerceAtLeast(0.dp) + 8.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
@@ -148,13 +164,13 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
                     Text("g", fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, fontSize = 35.sp, lineHeight = 40.sp, color = Color.White)
                 }
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                    Text("geldburn", fontFamily = Nunito, fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = (-1).sp, lineHeight = 28.sp)
-                    Text("Halo, selamat sore.", fontSize = 10.sp, lineHeight = 15.sp, color = Color(0xFF655764))
+                    Text("geldburn", fontFamily = Nunito, fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = (-1).sp, lineHeight = 28.sp, color = if (page == "Laporan") Color.White else Ink)
+                    Text("Halo, selamat sore.", fontSize = 10.sp, lineHeight = 15.sp, color = if (page == "Laporan") Color.White.copy(alpha = .85f) else Color(0xFF655764))
                 }
                 Box(
                     Modifier.size(58.dp).rotate(-4f)
                         .clip(RoundedCornerShape(topStart = 21.dp, topEnd = 25.dp, bottomEnd = 20.dp, bottomStart = 24.dp))
-                        .background(Purple)
+                        .background(if (page == "Laporan") Color(0xFFD9E1CD) else Purple)
                         .clickable(onClickLabel = "Buka profil dan pengaturan") { page = "Profil" },
                     contentAlignment = Alignment.BottomCenter,
                 ) {
@@ -172,7 +188,7 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
                     }
                     Column(
                         Modifier.fillMaxWidth().rotate(2.5f).clip(RoundedCornerShape(28.dp))
-                            .background(Purple).cardBackdrop("saldo").padding(horizontal = 26.dp, vertical = 24.dp),
+                            .background(Purple).joyBackdrop("saldo").padding(horizontal = 26.dp, vertical = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -221,7 +237,7 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
                     }
                     FlowCardStack(hidden)
                 }
-                "Laporan" -> Report()
+                "Laporan" -> ReportLanding()
                 "Profil" -> {
                     Text("Profil & pengaturan", style = MaterialTheme.typography.titleLarge)
                     Text("Geldburn di perangkat ini", style = MaterialTheme.typography.titleMedium)
@@ -308,11 +324,91 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
 }
 
 // Drawn inside each card's existing clip, behind all text and controls.
-private fun Modifier.cardBackdrop(kind: String): Modifier = drawBehind {
+internal fun Modifier.cardBackdrop(kind: String): Modifier = drawBehind {
     val w = size.width
     val h = size.height
     val unit = 1.dp.toPx()
     when (kind) {
+        "categories" -> {
+            val tint = Color(0xFF8C4C43).copy(alpha = .15f)
+            repeat(4) { row ->
+                repeat(5) { col ->
+                    val x = w * (.08f + col * .22f)
+                    val y = h * (.12f + row * .25f)
+                    if ((row + col) % 2 == 0) {
+                        drawCircle(tint, 11 * unit, Offset(x, y), style = Stroke(1.6f * unit))
+                        drawCircle(tint, 5 * unit, Offset(x, y), style = Stroke(1.2f * unit))
+                    } else {
+                        val sparkle = Path().apply {
+                            moveTo(x, y - 8 * unit); lineTo(x + 3 * unit, y - 2 * unit)
+                            lineTo(x + 9 * unit, y); lineTo(x + 3 * unit, y + 3 * unit)
+                            lineTo(x, y + 9 * unit); lineTo(x - 3 * unit, y + 3 * unit)
+                            lineTo(x - 8 * unit, y); lineTo(x - 3 * unit, y - 2 * unit); close()
+                        }
+                        drawPath(sparkle, tint, style = Stroke(1.3f * unit))
+                    }
+                }
+            }
+            repeat(2) { index ->
+                val y = h * (.38f + index * .4f)
+                val curl = Path().apply {
+                    moveTo(-10 * unit, y)
+                    cubicTo(w * .25f, y - h * .3f, w * .5f, y + h * .3f, w * .7f, y)
+                    cubicTo(w * .85f, y - h * .15f, w * .95f, y + h * .1f, w * 1.1f, y)
+                }
+                drawPath(curl, tint, style = Stroke(2 * unit, cap = StrokeCap.Round))
+            }
+        }
+        "heatmap" -> {
+            // Small calendar-like confetti along the edges, away from the data grid.
+            val tint = Color(0xFFB7A86D).copy(alpha = .18f)
+            repeat(3) { index ->
+                drawRoundRect(tint, topLeft = Offset(w - (26 + index * 19) * unit, h - (8 + index % 2 * 6) * unit),
+                    size = androidx.compose.ui.geometry.Size(12 * unit, 12 * unit),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(3 * unit), style = Stroke(1.5f * unit))
+            }
+            drawCircle(tint, 25 * unit, Offset(-7 * unit, 12 * unit), style = Stroke(2 * unit))
+            drawCircle(tint, 34 * unit, Offset(-7 * unit, 12 * unit), style = Stroke(1.2f * unit))
+            val ribbon = Path().apply {
+                moveTo(w * .35f, -4 * unit)
+                cubicTo(w * .4f, 13 * unit, w * .47f, -12 * unit, w * .53f, 5 * unit)
+            }
+            drawPath(ribbon, tint, style = Stroke(2 * unit, cap = StrokeCap.Round))
+            // A quiet pattern across the center, still behind the opaque heatmap cells.
+            repeat(3) { row ->
+                repeat(5) { col ->
+                    val x = w * (.15f + col * .18f)
+                    val y = h * (.28f + row * .25f)
+                    when ((row + col) % 3) {
+                        0 -> drawCircle(tint, 7 * unit, Offset(x, y), style = Stroke(1.4f * unit))
+                        1 -> drawRoundRect(tint, topLeft = Offset(x - 5 * unit, y - 5 * unit),
+                            size = androidx.compose.ui.geometry.Size(10 * unit, 10 * unit),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3 * unit), style = Stroke(1.4f * unit))
+                        else -> {
+                            drawLine(tint, Offset(x - 5 * unit, y), Offset(x + 5 * unit, y), strokeWidth = 1.5f * unit, cap = StrokeCap.Round)
+                            drawLine(tint, Offset(x, y - 5 * unit), Offset(x, y + 5 * unit), strokeWidth = 1.5f * unit, cap = StrokeCap.Round)
+                        }
+                    }
+                }
+            }
+            val centerWave = Path().apply {
+                moveTo(w * .08f, h * .65f)
+                cubicTo(w * .3f, h * .3f, w * .5f, h * .95f, w * .72f, h * .56f)
+                cubicTo(w * .82f, h * .38f, w * .9f, h * .48f, w * 1.03f, h * .33f)
+            }
+            drawPath(centerWave, tint, style = Stroke(1.5f * unit, cap = StrokeCap.Round))
+        }
+        "summary" -> {
+            repeat(3) { index ->
+                val y = h * (.13f + index * .14f)
+                val wave = Path().apply {
+                    moveTo(w * .68f, y)
+                    cubicTo(w * .8f, y - h * .16f, w * .94f, y + h * .2f, w * 1.12f, y)
+                }
+                drawPath(wave, Color(0xFFBCE1DC).copy(alpha = .22f), style = Stroke(2f * unit, cap = StrokeCap.Round))
+            }
+            drawCircle(Color(0xFFBCE1DC).copy(alpha = .08f), w * .2f, Offset(w * .03f, h * 1.08f))
+        }
         "saldo" -> {
             val tint = Color(0xFFFFE7B4).copy(alpha = .16f)
             for (radius in listOf(.23f, .32f, .41f)) {
@@ -360,7 +456,7 @@ private fun Modifier.cardBackdrop(kind: String): Modifier = drawBehind {
 
 // Decorative drawings only: no click target or accessibility announcement.
 @Composable
-private fun CardOrnament(kind: String, modifier: Modifier = Modifier) {
+internal fun CardOrnament(kind: String, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val s = size.minDimension / 48f
         val ink = if (kind == "saldo") Color(0xFFFFE69B) else Ink.copy(alpha = .8f)
@@ -372,6 +468,16 @@ private fun CardOrnament(kind: String, modifier: Modifier = Modifier) {
             drawPath(p, ink, style = Stroke(1.6f * s, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }
         when (kind) {
+            "summary" -> {
+                val tint = Color(0xFFDAE9BA)
+                val arrows = Path().apply {
+                    moveTo(7*s,17*s); cubicTo(15*s,7*s,29*s,7*s,38*s,16*s)
+                    moveTo(38*s,8*s); lineTo(38*s,16*s); lineTo(30*s,16*s)
+                    moveTo(41*s,31*s); cubicTo(32*s,41*s,18*s,41*s,9*s,32*s)
+                    moveTo(9*s,40*s); lineTo(9*s,32*s); lineTo(17*s,32*s)
+                }
+                drawPath(arrows, tint, style = Stroke(2f*s, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
             "saldo" -> {
                 val p = Path().apply {
                     moveTo(22*s,5*s); quadraticTo(23*s,22*s,36*s,24*s)
@@ -428,7 +534,7 @@ private fun FlowCardStack(hidden: Boolean) {
                         .graphicsLayer { rotationZ = angle; translationY = shift.dp.toPx(); scaleX = scale; scaleY = scale }
                         .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 38.dp, bottomEnd = 24.dp, bottomStart = 34.dp))
                         .background(if (isIncome) Color(0xFFD9E1CD) else Yellow)
-                        .cardBackdrop(if (isIncome) "income" else "expense")
+                        .joyBackdrop(if (isIncome) "income" else "expense")
                         .clickable(onClickLabel = if (front) "Tampilkan kartu ${if (isIncome) "arus keluar" else "arus masuk"}" else "Bawa kartu ke depan") { incomeInFront = if (front) !incomeInFront else isIncome }
                         .padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -487,64 +593,255 @@ private fun TodayCalendar() {
 }
 
 @Composable
-private fun Report() {
-    Text("1–30 Juni 2026", fontSize = 12.sp, color = Color(0xFF6A635D))
-    Text("Ke mana\nuang pergi?", fontFamily = Nunito, fontSize = 40.sp, lineHeight = 45.sp, letterSpacing = (-1.6).sp)
-    Text("Aktivitas pengeluaran", style = MaterialTheme.typography.titleMedium)
-    Text("Contoh April–Juni 2026 · jumlah transaksi, bukan nominal", fontSize = 12.sp)
-    val colors = listOf(Color(0xFF45334F), Color(0xFF674A79), Purple, Color(0xFFC9A9E5), Color(0xFFF0D8FF))
-    val start = LocalDate.of(2026, 4, 1)
-    val firstMonday = start.minusDays((start.dayOfWeek.value - 1).toLong())
-    Column(Modifier.horizontalScroll(rememberScrollState())) {
-        Row {
-            repeat(14) { week ->
-                val date = firstMonday.plusWeeks(week.toLong())
-                Text(if (week == 0 || date.dayOfMonth <= 7) date.format(DateTimeFormatter.ofPattern("MMM", id)) else "", modifier = Modifier.width(24.dp), fontSize = 9.sp)
+private fun ReportLanding() {
+    var showCharts by rememberSaveable { mutableStateOf(false) }
+    var rangeMenu by remember { mutableStateOf(false) }
+    var rangeType by rememberSaveable { mutableStateOf("Bulanan") }
+    var exportNotice by remember { mutableStateOf(false) }
+    var historyMenu by remember { mutableStateOf(false) }
+    var chartOffset by rememberSaveable(rangeType) { mutableStateOf(0) }
+    val today = LocalDate.now()
+    val month = java.time.YearMonth.from(today)
+    val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy", id)
+    val range = when (rangeType) {
+        "Harian" -> today.format(dateFormat)
+        "Mingguan" -> {
+            val start = today.minusDays((today.dayOfWeek.value - 1).toLong())
+            "${start.format(dateFormat)} – ${start.plusDays(6).format(dateFormat)}"
+        }
+        "Bulanan" -> "1–${month.lengthOfMonth()} ${today.format(DateTimeFormatter.ofPattern("MMM yyyy", id))}"
+        "Periode" -> "Jadwal periode belum diatur"
+        else -> "Pemilihan tanggal belum tersedia"
+    }
+    if (exportNotice) AlertDialog(
+        onDismissRequest = { exportNotice = false }, title = { Text("Ekspor Excel") },
+        text = { Text("Ekspor belum tersedia pada pratinjau ini. Belum ada file yang dibuat.") },
+        confirmButton = { TextButton(onClick = { exportNotice = false }) { Text("Mengerti") } },
+    )
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box {
+                FilledTonalIconButton(onClick = { rangeMenu = true }, modifier = Modifier.size(48.dp), colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Yellow, contentColor = Ink)) {
+                    Glyph("calendar", Modifier.size(22.dp).semantics { contentDescription = "Ubah rentang laporan" })
+                }
+                DropdownMenu(
+                    expanded = rangeMenu, onDismissRequest = { rangeMenu = false },
+                    offset = androidx.compose.ui.unit.DpOffset(0.dp, 10.dp),
+                    modifier = Modifier.width(204.dp).rotate(-2f),
+                    shape = RoundedCornerShape(22.dp), containerColor = Yellow,
+                    tonalElevation = 0.dp, shadowElevation = 4.dp,
+                ) {
+                    listOf("Harian", "Mingguan", "Bulanan", "Periode", "Rentang khusus").forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option, color = Ink, fontSize = 14.sp, fontWeight = if (option == rangeType) FontWeight.ExtraBold else FontWeight.SemiBold) },
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp).clip(RoundedCornerShape(14.dp))
+                                .background(if (option == rangeType) Color.White.copy(alpha = .4f) else Color.Transparent),
+                            trailingIcon = { if (option == rangeType) Text("✓", color = Ink, fontWeight = FontWeight.Bold) },
+                            onClick = { rangeType = option; rangeMenu = false },
+                        )
+                    }
+                }
+            }
+        Row(
+            Modifier.weight(1f).selectableGroup().clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFFE4D8EF)).padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            listOf(false, true).forEach { charts ->
+                val active = showCharts == charts
+                val tabScale = remember { Animatable(1f) }
+                var tabReady by remember { mutableStateOf(false) }
+                LaunchedEffect(active) {
+                    if (tabReady && active) {
+                        tabScale.snapTo(.92f)
+                        tabScale.animateTo(1f, spring(dampingRatio = .55f, stiffness = 450f))
+                    }
+                    tabReady = true
+                }
+                Row(
+                    Modifier.weight(1f).graphicsLayer { scaleX = tabScale.value; scaleY = tabScale.value }.clip(RoundedCornerShape(19.dp))
+                        .background(if (active) Ink else Color.Transparent)
+                        .selectable(selected = active, role = Role.Tab, onClick = { showCharts = charts })
+                        .heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(if (charts) "Grafik" else "Transaksi", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (active) Paper else Ink)
+                }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            repeat(14) { week ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    repeat(7) { day ->
-                        val date = firstMonday.plusDays((week * 7 + day).toLong())
-                        val valid = !date.isBefore(start) && date.isBefore(LocalDate.of(2026, 7, 1))
-                        val level = (week * 3 + day) % 5
-                        Box(Modifier.size(20.dp).clip(RoundedCornerShape(4.dp)).background(if (valid) colors[level] else Color.Transparent).semantics {
-                            if (valid) contentDescription = "${date.format(DateTimeFormatter.ofPattern("d MMMM", id))}: contoh tingkat aktivitas $level dari 4"
-                        })
+            Box {
+                FilledTonalIconButton(onClick = { if (showCharts) historyMenu = true else exportNotice = true }, modifier = Modifier.size(48.dp), colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = if (showCharts) Yellow else Color(0xFFD9E1CD), contentColor = Ink)) {
+                    Glyph(if (showCharts) "range-list" else "excel-export", Modifier.size(23.dp).semantics {
+                        contentDescription = if (showCharts) "Pilih $rangeType sebelumnya" else "Ekspor laporan ke Excel"
+                    })
+                }
+                DropdownMenu(expanded = historyMenu && showCharts, onDismissRequest = { historyMenu = false },
+                    offset = androidx.compose.ui.unit.DpOffset(0.dp, 10.dp),
+                    modifier = Modifier.width(240.dp).heightIn(max = 360.dp), shape = RoundedCornerShape(22.dp),
+                    containerColor = Yellow) {
+                    if (rangeType == "Periode" || rangeType == "Rentang khusus") {
+                        DropdownMenuItem(text = { Text(if (rangeType == "Periode") "Jadwal periode belum diatur" else "Rentang khusus belum tersedia", fontSize = 13.sp) }, onClick = { historyMenu = false })
+                    } else {
+                        repeat(if (rangeType == "Harian") 31 else 12) { offset ->
+                            val date = when (rangeType) {
+                                "Harian" -> today.minusDays(offset.toLong())
+                                "Mingguan" -> today.minusDays((today.dayOfWeek.value - 1).toLong()).minusWeeks(offset.toLong())
+                                else -> today.withDayOfMonth(1).minusMonths(offset.toLong())
+                            }
+                            val label = when (rangeType) {
+                                "Harian" -> date.format(dateFormat)
+                                "Mingguan" -> "${date.format(DateTimeFormatter.ofPattern("d MMM", id))} – ${date.plusDays(6).format(dateFormat)}"
+                                else -> date.format(DateTimeFormatter.ofPattern("MMMM yyyy", id)).replaceFirstChar { it.titlecase(id) }
+                            }
+                            DropdownMenuItem(text = { Text(label, fontSize = 13.sp, fontWeight = if (chartOffset == offset) FontWeight.ExtraBold else FontWeight.Normal) },
+                                trailingIcon = { if (chartOffset == offset) Text("✓") },
+                                onClick = { chartOffset = offset; historyMenu = false })
+                        }
                     }
                 }
             }
         }
+        AnimatedContent(targetState = showCharts, transitionSpec = {
+            val direction = if (targetState) 1 else -1
+            (slideInHorizontally(tween(380)) { direction * it / 5 } + fadeIn(tween(300))) togetherWith
+                (slideOutHorizontally(tween(380)) { -direction * it / 5 } + fadeOut(tween(220)))
+        }, label = "Report mode transition") { charts ->
+        if (!charts) {
+            ReportTransactions(rangeType)
+        } else {
+            ReportCharts(rangeType, chartOffset)
+        }
+        }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Sedikit", fontSize = 11.sp)
-        colors.forEach { Box(Modifier.size(16.dp).background(it, RoundedCornerShape(3.dp))) }
-        Text("Banyak", fontSize = 11.sp)
+}
+
+@Composable
+private fun ReportTransactions(rangeType: String) {
+    var transactionFilter by rememberSaveable { mutableStateOf("Semua") }
+    val filterScale = remember { Animatable(1f) }
+    var filterReady by remember { mutableStateOf(false) }
+    LaunchedEffect(transactionFilter) {
+        if (filterReady) {
+            filterScale.snapTo(.92f)
+            filterScale.animateTo(1f, spring(dampingRatio = .55f, stiffness = 450f))
+        }
+        filterReady = true
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Pengeluaran periode ini", fontSize = 12.sp, color = Color(0xFF6A635D))
-        Text("Rp1.250.000", fontSize = 34.sp, fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.2).sp)
+    val today = LocalDate.now()
+    // Relative-date fixtures for the linked calendar/list interaction, not ledger data.
+    val dates = remember(today) { (0..20).map { today.minusDays(it.toLong()) } }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val activeIndex by remember { derivedStateOf { listState.firstVisibleItemIndex.coerceIn(dates.indices) } }
+    val activeDate = dates[activeIndex]
+    val blue = Color(0xFF7E9FC7)
+    val heading = when (rangeType) {
+        "Mingguan" -> "M${(activeDate.dayOfMonth - 1) / 7 + 1} ${activeDate.format(DateTimeFormatter.ofPattern("MMMM", id))}"
+        "Periode" -> "Periode 1"
+        "Harian" -> activeDate.format(DateTimeFormatter.ofPattern("d MMMM", id))
+        "Rentang khusus" -> "Rentang pilihan"
+        else -> activeDate.format(DateTimeFormatter.ofPattern("MMMM", id)).replaceFirstChar { it.titlecase(id) }
     }
-    val totals = listOf(Triple("Makan", 450000, "Rp450.000"), Triple("Transport", 200000, "Rp200.000"), Triple("Belanja", 600000, "Rp600.000"))
-    Row(Modifier.fillMaxWidth().background(Color(0xFFFFFDF4), RoundedCornerShape(28.dp)).padding(22.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        totals.forEach { (label, total, _) ->
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.fillMaxWidth().height(155.dp).clip(RoundedCornerShape(40.dp)).background(Paper), contentAlignment = Alignment.BottomCenter) {
-                    Box(Modifier.fillMaxWidth().fillMaxHeight(total / 600000f).background(Yellow, RoundedCornerShape(40.dp)))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(heading, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            fontFamily = Nunito, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+        AnimatedContent(targetState = activeDate, transitionSpec = {
+            val direction = if (targetState.isBefore(initialState)) -1 else 1
+            (slideInHorizontally(spring(dampingRatio = .85f, stiffness = 180f)) { direction * it / 2 } + fadeIn(tween(340))) togetherWith
+                (slideOutHorizontally(tween(420)) { -direction * it / 2 } + fadeOut(tween(300)))
+        }, label = "Calendar slide") { displayedDate ->
+        Row(Modifier.fillMaxWidth().height(132.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf(-1, 0, 1).forEach { offset ->
+                val date = displayedDate.plusDays(offset.toLong())
+                val main = offset == 0
+                Column(Modifier.weight(1f).graphicsLayer {
+                    alpha = if (main) 1f else .48f
+                    scaleX = if (main) 1f else .9f
+                    scaleY = if (main) 1f else .9f
+                    // Keep the offset shadow outside the layer bounds from being clipped by alpha.
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                    rotationZ = if (main) 5f else if (offset > 0) -6f else 7f
                 }
-                Text(label, fontSize = 11.sp)
+                    .drawBehind {
+                        // Compensate for the card rotation so the light stays at screen top-left.
+                        val angle = Math.toRadians((if (main) 5.0 else if (offset > 0) -6.0 else 7.0))
+                        val dx = 5.dp.toPx()
+                        val dy = 8.dp.toPx()
+                        val shadowOffset = Offset(
+                            (dx * kotlin.math.cos(angle) + dy * kotlin.math.sin(angle)).toFloat(),
+                            (-dx * kotlin.math.sin(angle) + dy * kotlin.math.cos(angle)).toFloat(),
+                        )
+                        drawRoundRect(Color(0xFF63477E), topLeft = shadowOffset, size = size,
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx()))
+                    }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFFFFFDF4)).border(1.5.dp, Ink, RoundedCornerShape(18.dp))
+                        .clickable(enabled = date in dates, onClickLabel = "Lihat transaksi tanggal ${date.dayOfMonth}") {
+                            scope.launch { listState.animateScrollToItem(dates.indexOf(date)) }
+                        }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(date.format(DateTimeFormatter.ofPattern("EEE", id)), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().background(if (main) Yellow else blue).padding(vertical = 7.dp))
+                        Text(date.dayOfMonth.toString(), fontFamily = Nunito, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 3.dp, bottom = 2.dp))
+                        Box(Modifier.width(44.dp).height(4.dp).background(if (main) Yellow else blue, RoundedCornerShape(2.dp)))
+                        Spacer(Modifier.height(10.dp))
+                    }
+                }
+            }
+        }
+        }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Paper).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("Histori", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+        FilledTonalButton(
+            modifier = Modifier.graphicsLayer { scaleX = filterScale.value; scaleY = filterScale.value },
+            onClick = {
+                transactionFilter = when (transactionFilter) { "Semua" -> "Keluar"; "Keluar" -> "Masuk"; else -> "Semua" }
+            },
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = when (transactionFilter) { "Keluar" -> Color(0xFFF0D4CB); "Masuk" -> Color(0xFFD9E1CD); else -> Yellow },
+                contentColor = when (transactionFilter) { "Keluar" -> Color(0xFF883F3C); "Masuk" -> Color(0xFF36502F); else -> Ink },
+            ),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        ) { Text("$transactionFilter ⇄", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        }
+        LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().height(360.dp).drawWithContent {
+            drawContent()
+            // Blend the list into the fixed header instead of a hard cut at its edge.
+            val fadeHeight = 8.dp.toPx()
+            drawRect(Brush.verticalGradient(listOf(Paper, Paper.copy(alpha = 0f)), endY = fadeHeight), size = androidx.compose.ui.geometry.Size(size.width, fadeHeight))
+        }, verticalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(bottom = 120.dp)) {
+            items(dates, key = { it.toString() }) { date ->
+                val current = date == activeDate
+                val markerColor by animateColorAsState(if (current) Yellow else blue, tween(280), label = "Active transaction day")
+                Row(Modifier.animateItem().fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.width(4.dp).fillMaxHeight().background(markerColor, RoundedCornerShape(2.dp)))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(if (date == today) "Hari ini" else date.format(DateTimeFormatter.ofPattern("d MMMM yyyy", id)), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        listOf(Triple("Makan siang", "Makan", "−Rp25.000"), Triple("Perjalanan pulang", "Transport", "−Rp24.000"), Triple("Bonus pekerjaan", "Bonus", "+Rp100.000"))
+                            .filter { (_, _, amount) -> transactionFilter == "Semua" || amount.startsWith(if (transactionFilter == "Masuk") "+" else "−") }
+                            .forEach { (note, category, amount) ->
+                            val incoming = amount.startsWith("+")
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (incoming) Color(0xFFD9E1CD) else Color(0xFFF0D4CB)).padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Box(Modifier.size(38.dp).background(if (incoming) Color(0xFFC0D0AF) else Color(0xFFE8B7AC), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                                    Glyph(category, Modifier.size(20.dp), if (incoming) Color(0xFF36502F) else Color(0xFF883F3C))
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(note, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(category, fontSize = 11.sp, color = Ink.copy(alpha = .65f))
+                                }
+                                Text(amount, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (incoming) Color(0xFF36502F) else Color(0xFF883F3C))
+                            }
+                        }
+                    }
+                    Box(Modifier.width(4.dp).fillMaxHeight().background(markerColor, RoundedCornerShape(2.dp)))
+                }
             }
         }
     }
-    Column {
-        totals.forEach { (label, _, amount) ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 15.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(label); Text(amount, fontWeight = FontWeight.ExtraBold) }
-            HorizontalDivider(color = Ink.copy(alpha = .15f))
-        }
-    }
-    Text("Transfer ke Tabungan tidak dihitung sebagai pengeluaran. Angka ini bukan saldo tersedia.", fontSize = 12.sp, color = Color(0xFF6A635D))
-    Text("Heatmap dan ringkasan adalah data ilustratif, belum terhubung ke transaksi.", fontSize = 12.sp)
+}
+
 }
 
 @Composable
@@ -573,7 +870,7 @@ private fun History() {
 
 /** Small locally drawn line-icon set; no extra icon dependency. */
 @Composable
-private fun Glyph(name: String, modifier: Modifier = Modifier, color: Color = Ink) {
+internal fun Glyph(name: String, modifier: Modifier = Modifier, color: Color = Ink) {
     Canvas(modifier) {
         val scale = size.width / 24f
         fun line(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(color, Offset(x1 * scale, y1 * scale), Offset(x2 * scale, y2 * scale), strokeWidth = 1.7f * scale)
@@ -590,6 +887,38 @@ private fun Glyph(name: String, modifier: Modifier = Modifier, color: Color = In
             drawPath(path,color,style=Stroke(1.7f*scale))
         }
         when (name) {
+            "more-options" -> {
+                dot(12f,5f); dot(12f,12f); dot(12f,19f)
+            }
+            "savings" -> {
+                // Piggy bank silhouette: slot, ear, snout and two feet.
+                val pig = Path().apply {
+                    moveTo(5*scale,8*scale)
+                    cubicTo(8*scale,5*scale,13*scale,5*scale,16*scale,7*scale)
+                    lineTo(18*scale,4*scale); lineTo(19*scale,9*scale)
+                    lineTo(22*scale,10*scale); lineTo(22*scale,15*scale)
+                    lineTo(19*scale,16*scale); lineTo(18*scale,20*scale)
+                    lineTo(15*scale,20*scale); lineTo(15*scale,18*scale)
+                    lineTo(8*scale,18*scale); lineTo(8*scale,20*scale)
+                    lineTo(5*scale,20*scale); lineTo(4*scale,16*scale)
+                    cubicTo(2*scale,13*scale,2*scale,10*scale,5*scale,8*scale)
+                    close()
+                }
+                drawPath(pig,color,style=Stroke(1.7f*scale))
+                line(8f,9f,12f,9f); dot(18f,12f)
+                line(3f,11f,1f,9f)
+            }
+            "range-list" -> {
+                dot(4f,5f); dot(4f,12f); dot(4f,19f)
+                line(9f,5f,21f,5f); line(9f,12f,21f,12f); line(9f,19f,16f,19f)
+            }
+            "excel-export" -> {
+                // Spreadsheet grid and download arrow; no X/delete-like mark.
+                line(3f,3f,20f,3f); line(3f,3f,3f,20f); line(3f,20f,11f,20f)
+                line(20f,3f,20f,10f); line(3f,8f,20f,8f)
+                line(3f,14f,11f,14f); line(9f,8f,9f,20f)
+                line(18f,12f,18f,22f); line(14f,18f,18f,22f); line(18f,22f,22f,18f)
+            }
             "calendar" -> {
                 rect(3f,5f,18f,16f); line(3f,10f,21f,10f)
                 line(8f,2f,8f,7f); line(16f,2f,16f,7f)
