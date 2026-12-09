@@ -2,6 +2,7 @@ package com.geldburn.app.ui.overview
 
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +38,7 @@ internal fun SavingsScreen() {
     var name by rememberSaveable { mutableStateOf("") }
     var target by rememberSaveable { mutableStateOf("") }
     val amount = target.toLongOrNull()
+    var transactionIndex by rememberSaveable { mutableIntStateOf(-1) }
     var menuIndex by remember { mutableIntStateOf(-1) }
     var actionNotice by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -59,6 +61,7 @@ internal fun SavingsScreen() {
                 drawRoundRect(Ink.copy(alpha = .16f), topLeft = Offset(3.dp.toPx(), 6.dp.toPx()), size = size, cornerRadius = CornerRadius(28.dp.toPx()))
             }.clip(RoundedCornerShape(28.dp)).background(background)
                 .joyBackdrop(if (index % 2 == 0) "income" else "categories")
+                .clickable(onClickLabel = "Buka transaksi $title") { transactionIndex = index }
                 .padding(horizontal = 24.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(title, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = foreground, modifier = Modifier.weight(1f))
@@ -102,6 +105,10 @@ internal fun SavingsScreen() {
             }
         }
     }
+    if (transactionIndex in names.indices) SavingsTransactionSheet(
+        title = names[transactionIndex], example = transactionIndex < 2,
+        onDismiss = { transactionIndex = -1 },
+    )
     actionNotice?.let { action ->
         AlertDialog(onDismissRequest = { actionNotice = null }, containerColor = Paper, shape = RoundedCornerShape(24.dp),
             title = { Text(action) }, text = { Text("Belum tersedia pada pratinjau ini. Tidak ada data yang diubah atau dihapus.") },
