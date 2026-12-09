@@ -62,6 +62,10 @@ import com.geldburn.app.ui.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.geldburn.app.data.LedgerEntry
+import com.geldburn.app.data.LedgerMath
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 private val id = Locale.forLanguageTag("id-ID")
 private val expenseCategories = listOf("Makan", "Transport", "Belanja", "Tagihan", "Hiburan", "Lainnya")
@@ -99,18 +103,25 @@ private val BalanceShape = GenericShape { size, _ ->
     close()
 }
 
-// UI-only daily fixture: no income today. Replace with date-filtered ledger totals later.
-private val dailyPreviewTotals = listOf("Total pengeluaran" to 59000L, "Total pemasukan" to 0L)
-
-/** UI prototype only: no ledger, persistence, microphone or financial mutations. */
+/** Home, savings, and reports share the persisted local ledger. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun OverviewScreen(modifier: Modifier = Modifier) {
+    val appContext = LocalContext.current
+    val prefs by remember { com.geldburn.app.data.PreferencesStore(appContext) }.values.collectAsState(initial = com.geldburn.app.data.AppPreferences())
     var page by rememberSaveable { mutableStateOf("Beranda") }
     var income by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    var hidden by rememberSaveable { mutableStateOf(false) }
-    var notice by rememberSaveable { mutableStateOf(false) }
+    var hidden by rememberSaveable(prefs.hide) { mutableStateOf(prefs.hide) }
+    val ledger: LedgerViewModel = viewModel()
+    val storedEntries by ledger.entries.collectAsStateWithLifecycle()
+    val entries = storedEntries.orEmpty()
+    val today by ledger.today.collectAsStateWithLifecycle()
+    val busy by ledger.busy.collectAsStateWithLifecycle()
+    val saveError by ledger.error.collectAsStateWithLifecycle()
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    val editing = entries.firstOrNull { it.id == editingId }
+    val dailyTotals = listOf("Total pengeluaran" to LedgerMath.totals(entries, today, today, false), "Total pemasukan" to LedgerMath.totals(entries, today, today, true))
     Scaffold(
         modifier = modifier,
         containerColor = if (page == "Laporan") Purple else Paper,
@@ -165,12 +176,12 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
                 }
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text("geldburn", fontFamily = Nunito, fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = (-1).sp, lineHeight = 28.sp, color = if (page == "Laporan") Color.White else Ink)
-                    Text("Halo, selamat sore.", fontSize = 10.sp, lineHeight = 15.sp, color = if (page == "Laporan") Color.White.copy(alpha = .85f) else Color(0xFF655764))
+                    Text("Halo, ${prefs.name}.", fontSize = 10.sp, lineHeight = 15.sp, color = if (page == "Laporan") Color.White.copy(alpha = .85f) else Color(0xFF655764))
                 }
                 Box(
                     Modifier.size(58.dp).rotate(-4f)
                         .clip(RoundedCornerShape(topStart = 21.dp, topEnd = 25.dp, bottomEnd = 20.dp, bottomStart = 24.dp))
-                        .background(if (page == "Laporan") Color(0xFFD9E1CD) else Purple)
+                        .background(listOf(Purple, Color(0xFFB7D3E8), Color(0xFFD9E1CD), Yellow)[prefs.avatar.coerceIn(0, 3)])
                         .clickable(onClickLabel = "Buka profil dan pengaturan") { page = "Profil" },
                     contentAlignment = Alignment.BottomCenter,
                 ) {
@@ -199,12 +210,12 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
                             }
                         }
                         Column {
-                            Text(if (hidden) "••••••" else "Rp4.250.000", fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-1.1).sp, fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                            Text(if (hidden) "••••••" else if (storedEntries == null) "…" else "Rp${java.text.NumberFormat.getIntegerInstance(id).format(LedgerMath.balance(entries, today))}", fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-1.1).sp, fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, color = Color.White)
                         }
-                        val visibleTotals = dailyPreviewTotals.filter { it.second > 0 }
+                        val visibleTotals = dailyTotals.filter { it.second > 0 }
                         if (visibleTotals.isNotEmpty()) {
                             HorizontalDivider(Modifier.padding(top = 10.dp), color = Color.White.copy(alpha = .3f))
-                            Text("Hari ini · contoh", color = Color.White.copy(alpha = .85f), fontSize = 11.sp)
+                            Text("Hari ini", color = Color.White.copy(alpha = .85f), fontSize = 11.sp)
                             visibleTotals.forEach { (label, total) ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text(label, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
@@ -223,7 +234,7 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                             items(if (income) incomeCategories else expenseCategories) { category ->
                                 Column(
-                                    Modifier.width(74.dp).clip(RoundedCornerShape(18.dp)).clickable { selected = category }.padding(vertical = 4.dp),
+                                    Modifier.width(74.dp).clip(RoundedCornerShape(18.dp)).clickable(enabled = storedEntries != null && !busy) { editingId = null; ledger.error.value = null; selected = category }.padding(vertical = 4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
@@ -235,87 +246,26 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
                             }
                         }
                     }
-                    FlowCardStack(hidden)
+                    FlowCardStack(hidden, entries, today)
+
                 }
-                "Laporan" -> ReportLanding()
+                "Laporan" -> {
+                    ReportLanding(entries, today) { entry -> editingId = entry.id; income = entry.income; selected = entry.category; ledger.error.value = null }
+                }
                 "Profil" -> SettingsScreen(onBack = { page = "Beranda" })
-                "Tabungan" -> SavingsScreen()
+                "Tabungan" -> {
+                    SavingsScreen()
+                }
                 else -> Unit
             }
         }
     }
-    selected?.let { category ->
-        ModalBottomSheet(onDismissRequest = { selected = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), dragHandle = null, containerColor = Paper) {
-            var amount by rememberSaveable(category) { mutableStateOf("") }
-            var note by rememberSaveable(category) { mutableStateOf("") }
-            var transactionDate by rememberSaveable(category) { mutableStateOf(LocalDate.now().toString()) }
-            val context = LocalContext.current
-            val date = LocalDate.parse(transactionDate)
-            val typeColor = if (income) Color(0xFF36502F) else Color(0xFF883F3C)
-            val typeBackground = if (income) Color(0xFFD9E1CD) else Color(0xFFF0D4CB)
-            Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(category, style = MaterialTheme.typography.titleLarge)
-                        Text(if (income) "Pemasukan" else "Pengeluaran", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = typeColor,
-                            modifier = Modifier.background(typeBackground, RoundedCornerShape(50)).border(1.dp, typeColor.copy(alpha = .65f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 5.dp))
-                    }
-                    IconButton(onClick = {
-                        android.app.DatePickerDialog(context, { _, year, month, day ->
-                            transactionDate = LocalDate.of(year, month + 1, day).toString()
-                        }, date.year, date.monthValue - 1, date.dayOfMonth).show()
-                    }) {
-                        Glyph("calendar", Modifier.size(24.dp).semantics { contentDescription = "Ubah tanggal transaksi" })
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    IconButton(onClick = { selected = null }) {
-                        Text("×", fontSize = 28.sp, modifier = Modifier.semantics { contentDescription = "Tutup form" })
-                    }
-                }
-                Text(date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", id)), fontSize = 12.sp, color = Ink.copy(alpha = .75f))
-                HorizontalDivider(color = Ink.copy(alpha = .16f))
-                Text("Nominal", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(amount, { value -> if (value.all(Char::isDigit) && value.length <= 12) amount = value }, prefix = { Text("Rp", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }, placeholder = { Text("0", fontSize = 14.sp) }, textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp), shape = RoundedCornerShape(15.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color(0xFFFFFDF4), focusedContainerColor = Color(0xFFFFFDF4)), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Nominal Rupiah" })
-                Text("Catatan", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(note, { note = it.take(500) }, placeholder = { Text("Contoh: kopi sore") }, shape = RoundedCornerShape(15.dp), colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color(0xFFFFFDF4), focusedContainerColor = Color(0xFFFFFDF4)), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Catatan" })
-                HorizontalDivider(color = Ink.copy(alpha = .12f))
-                Text("Riwayat bulan ini", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                // Explicit UI fixtures, not a persisted or date-filtered ledger.
-                val previous = when (category) {
-                    "Makan" -> listOf(35000L to "Kopi sore", 25000L to "Makan siang")
-                    "Transport" -> listOf(24000L to "Ojek pulang")
-                    "Belanja" -> listOf(150000L to "Belanja kebutuhan")
-                    "Gaji" -> listOf(4500000L to "Gaji bulanan")
-                    else -> emptyList()
-                }
-                if (previous.isEmpty()) {
-                    Text("Belum ada contoh transaksi kategori ini.", fontSize = 12.sp, color = Ink.copy(alpha = .65f))
-                } else {
-                    Text("Data contoh · ketuk untuk mengisi", fontSize = 11.sp, color = Ink.copy(alpha = .65f))
-                    Column(Modifier.fillMaxWidth().heightIn(max = 116.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    previous.forEach { (oldAmount, oldNote) ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFE4D8EF))
-                            .clickable(onClickLabel = "Gunakan transaksi $oldNote") { amount = oldAmount.toString(); note = oldNote }
-                            .padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Glyph("history", Modifier.size(19.dp), Color(0xFF674A79))
-                            Spacer(Modifier.width(10.dp))
-                            Text(oldNote, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                            Spacer(Modifier.width(8.dp))
-                            Text("${if (income) "+" else "−"}Rp${java.text.NumberFormat.getIntegerInstance(id).format(oldAmount)}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                }
-                Text("Pratinjau · transaksi belum disimpan.", fontSize = 11.sp)
-                Button(onClick = { selected = null; notice = true }, enabled = (amount.toLongOrNull() ?: 0) > 0, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper), shape = RoundedCornerShape(24.dp)) { Text("Simpan transaksi") }
-            }
-        }
+    selected?.takeIf { storedEntries != null && (editingId == null || editing != null) }?.let { category ->
+        LedgerTransactionSheet(category, income, editing, entries, today, busy, saveError,
+            onSave = { entry -> ledger.save(entry, editing != null) { selected = null; editingId = null } },
+            onDelete = { entry -> ledger.delete(entry) { selected = null; editingId = null } },
+            onDismiss = { selected = null; editingId = null; ledger.error.value = null })
     }
-    if (notice) AlertDialog(
-        onDismissRequest = { notice = false }, title = { Text("Pratinjau selesai") },
-        text = { Text("Belum ada transaksi yang disimpan. Kita sedang menguji tampilan dan alur form.") },
-        confirmButton = { TextButton(onClick = { notice = false }) { Text("Mengerti") } },
-    )
 }
 
 // Drawn inside each card's existing clip, behind all text and controls.
@@ -512,7 +462,7 @@ internal fun CardOrnament(kind: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun FlowCardStack(hidden: Boolean) {
+private fun FlowCardStack(hidden: Boolean, entries: List<LedgerEntry>, today: LocalDate) {
     var incomeInFront by rememberSaveable { mutableStateOf(false) }
     Column {
         Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
@@ -521,8 +471,7 @@ private fun FlowCardStack(hidden: Boolean) {
                 val angle by animateFloatAsState(if (front) -2f else 3.5f, tween(320), label = "card tilt")
                 val shift by animateFloatAsState(if (front) 30f else 0f, tween(320), label = "card offset")
                 val scale by animateFloatAsState(if (front) 1f else .97f, tween(320), label = "card scale")
-                val rows = if (isIncome) listOf("Gaji" to 4500000L, "Bonus" to 350000L, "Hadiah" to 150000L)
-                    else listOf("Makan" to 450000L, "Transport" to 200000L, "Belanja" to 600000L)
+                val rows = LedgerMath.categories(entries, today.withDayOfMonth(1), today, isIncome)
                 val total = rows.sumOf { it.second }
                 Column(
                     Modifier.fillMaxWidth().zIndex(if (front) 1f else 0f)
@@ -538,7 +487,8 @@ private fun FlowCardStack(hidden: Boolean) {
                         Text(if (isIncome) "Arus masuk" else "Arus keluar", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                         CardOrnament(if (isIncome) "income" else "expense", Modifier.size(44.dp))
                     }
-                    Text("Bulanan · Jun 2026", fontSize = 11.sp)
+                    Text("Bulanan · ${today.format(DateTimeFormatter.ofPattern("MMM yyyy", id))}", fontSize = 11.sp)
+                    if (rows.isEmpty()) Text("Belum ada transaksi bulan ini", fontSize = 12.sp)
                     Text(if (hidden) "••••••" else "${if (isIncome) "+" else "−"}Rp${java.text.NumberFormat.getIntegerInstance(id).format(total)}", fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, fontSize = 27.sp)
                     rows.forEach { (category, amount) ->
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -588,29 +538,56 @@ private fun TodayCalendar() {
 }
 
 @Composable
-private fun ReportLanding() {
+private fun ReportLanding(entries: List<LedgerEntry>, today: LocalDate, onEdit: (LedgerEntry) -> Unit) {
     var showCharts by rememberSaveable { mutableStateOf(false) }
     var rangeMenu by remember { mutableStateOf(false) }
-    var rangeType by rememberSaveable { mutableStateOf("Bulanan") }
+    val reportContext = LocalContext.current
+    val reportPrefs by remember { com.geldburn.app.data.PreferencesStore(reportContext) }.values.collectAsState(initial = com.geldburn.app.data.AppPreferences())
+    var rangeType by rememberSaveable(reportPrefs.range) { mutableStateOf(reportPrefs.range) }
     var exportNotice by remember { mutableStateOf(false) }
     var historyMenu by remember { mutableStateOf(false) }
     var chartOffset by rememberSaveable(rangeType) { mutableStateOf(0) }
-    val today = LocalDate.now()
-    val month = java.time.YearMonth.from(today)
-    val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy", id)
-    val range = when (rangeType) {
-        "Harian" -> today.format(dateFormat)
-        "Mingguan" -> {
-            val start = today.minusDays((today.dayOfWeek.value - 1).toLong())
-            "${start.format(dateFormat)} – ${start.plusDays(6).format(dateFormat)}"
+    val context = LocalContext.current
+    val periodDao = remember { com.geldburn.app.data.GeldburnDatabase.get(context).ledger() }
+    val periods by periodDao.periods().collectAsState(initial = emptyList())
+    var customStart by rememberSaveable { mutableStateOf(today.withDayOfMonth(1).toString()) }
+    var customEnd by rememberSaveable { mutableStateOf(today.toString()) }
+    val bounds = when (rangeType) {
+        "Harian" -> today.minusDays(chartOffset.toLong()).let { it to it }
+        "Mingguan" -> today.minusDays((today.dayOfWeek.value - 1).toLong()).minusWeeks(chartOffset.toLong()).let { it to minOf(it.plusDays(6), today) }
+        "Periode" -> {
+            var r = com.geldburn.app.data.Periods.range(today, periods)
+            repeat(chartOffset) { r = com.geldburn.app.data.Periods.range(r.first.minusDays(1), periods) }
+            r.first to minOf(r.second, today)
         }
-        "Bulanan" -> "1–${month.lengthOfMonth()} ${today.format(DateTimeFormatter.ofPattern("MMM yyyy", id))}"
-        "Periode" -> "Jadwal periode belum diatur"
-        else -> "Pemilihan tanggal belum tersedia"
+        "Rentang khusus" -> LocalDate.parse(customStart) to LocalDate.parse(customEnd)
+        else -> today.withDayOfMonth(1).minusMonths(chartOffset.toLong()).let { it to minOf(it.withDayOfMonth(it.lengthOfMonth()), today) }
+    }
+    fun chooseCustom() {
+        val start = LocalDate.parse(customStart)
+        android.app.DatePickerDialog(context, { _, y, m, d ->
+            val chosen = LocalDate.of(y, m + 1, d)
+            android.app.DatePickerDialog(context, { _, ey, em, ed ->
+                val end = LocalDate.of(ey, em + 1, ed)
+                if (end >= chosen && java.time.temporal.ChronoUnit.DAYS.between(chosen, end) <= 366) { customStart = chosen.toString(); customEnd = end.toString() }
+                else android.widget.Toast.makeText(context, "Rentang harus berurutan dan maksimal 367 hari.", android.widget.Toast.LENGTH_LONG).show()
+            }, chosen.year, chosen.monthValue - 1, chosen.dayOfMonth).show()
+        }, start.year, start.monthValue - 1, start.dayOfMonth).show()
+    }
+    val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy", id)
+    val exportScope = rememberCoroutineScope()
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
+        if (uri != null) exportScope.launch {
+            try { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val rows = entries.filter { it.date >= bounds.first.toString() && it.date <= bounds.second.toString() }
+                com.geldburn.app.data.ExcelExport.write(requireNotNull(reportContext.contentResolver.openOutputStream(uri, "wt")), rows)
+            }; android.widget.Toast.makeText(reportContext, "Laporan disimpan", android.widget.Toast.LENGTH_SHORT).show() }
+            catch (_: Exception) { exportNotice = true }
+        }
     }
     if (exportNotice) AlertDialog(
         onDismissRequest = { exportNotice = false }, title = { Text("Ekspor Excel") },
-        text = { Text("Ekspor belum tersedia pada pratinjau ini. Belum ada file yang dibuat.") },
+        text = { Text("Ekspor gagal. Silakan pilih lokasi penyimpanan lain.") },
         confirmButton = { TextButton(onClick = { exportNotice = false }) { Text("Mengerti") } },
     )
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -632,7 +609,7 @@ private fun ReportLanding() {
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp).clip(RoundedCornerShape(14.dp))
                                 .background(if (option == rangeType) Color.White.copy(alpha = .4f) else Color.Transparent),
                             trailingIcon = { if (option == rangeType) Text("✓", color = Ink, fontWeight = FontWeight.Bold) },
-                            onClick = { rangeType = option; rangeMenu = false },
+                            onClick = { rangeType = option; rangeMenu = false; if (option == "Rentang khusus") chooseCustom() },
                         )
                     }
                 }
@@ -666,7 +643,7 @@ private fun ReportLanding() {
             }
         }
             Box {
-                FilledTonalIconButton(onClick = { if (showCharts) historyMenu = true else exportNotice = true }, modifier = Modifier.size(48.dp), colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = if (showCharts) Yellow else Color(0xFFD9E1CD), contentColor = Ink)) {
+                FilledTonalIconButton(onClick = { if (showCharts) historyMenu = true else exportLauncher.launch("geldburn-${bounds.first}-${bounds.second}.xlsx") }, modifier = Modifier.size(48.dp), colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = if (showCharts) Yellow else Color(0xFFD9E1CD), contentColor = Ink)) {
                     Glyph(if (showCharts) "range-list" else "excel-export", Modifier.size(23.dp).semantics {
                         contentDescription = if (showCharts) "Pilih $rangeType sebelumnya" else "Ekspor laporan ke Excel"
                     })
@@ -675,8 +652,15 @@ private fun ReportLanding() {
                     offset = androidx.compose.ui.unit.DpOffset(0.dp, 10.dp),
                     modifier = Modifier.width(240.dp).heightIn(max = 360.dp), shape = RoundedCornerShape(22.dp),
                     containerColor = Yellow) {
-                    if (rangeType == "Periode" || rangeType == "Rentang khusus") {
-                        DropdownMenuItem(text = { Text(if (rangeType == "Periode") "Jadwal periode belum diatur" else "Rentang khusus belum tersedia", fontSize = 13.sp) }, onClick = { historyMenu = false })
+                    if (rangeType == "Rentang khusus") {
+                        DropdownMenuItem(text = { Text("Pilih tanggal", fontSize = 13.sp) }, onClick = { historyMenu = false; chooseCustom() })
+                    } else if (rangeType == "Periode") {
+                        var r = com.geldburn.app.data.Periods.range(today, periods)
+                        repeat(12) { offset ->
+                            val label = "${r.first.format(dateFormat)} – ${r.second.format(dateFormat)}"
+                            DropdownMenuItem(text = { Text(label, fontSize = 13.sp) }, onClick = { chartOffset = offset; historyMenu = false })
+                            r = com.geldburn.app.data.Periods.range(r.first.minusDays(1), periods)
+                        }
                     } else {
                         repeat(if (rangeType == "Harian") 31 else 12) { offset ->
                             val date = when (rangeType) {
@@ -703,16 +687,16 @@ private fun ReportLanding() {
                 (slideOutHorizontally(tween(380)) { -direction * it / 5 } + fadeOut(tween(220)))
         }, label = "Report mode transition") { charts ->
         if (!charts) {
-            ReportTransactions(rangeType)
+            ReportTransactions(rangeType, entries.filter { it.date >= bounds.first.toString() && it.date <= (if (chartOffset == 0) when (rangeType) { "Bulanan" -> today.withDayOfMonth(today.lengthOfMonth()); "Mingguan" -> today.plusDays((7 - today.dayOfWeek.value).toLong()); "Periode" -> com.geldburn.app.data.Periods.range(today, periods).second; else -> bounds.second } else bounds.second).toString() }, today, onEdit)
         } else {
-            ReportCharts(rangeType, chartOffset)
+            ReportCharts(rangeType, chartOffset, entries, bounds)
         }
         }
     }
 }
 
 @Composable
-private fun ReportTransactions(rangeType: String) {
+private fun ReportTransactions(rangeType: String, entries: List<LedgerEntry>, today: LocalDate, onEdit: (LedgerEntry) -> Unit) {
     var transactionFilter by rememberSaveable { mutableStateOf("Semua") }
     val filterScale = remember { Animatable(1f) }
     var filterReady by remember { mutableStateOf(false) }
@@ -723,9 +707,7 @@ private fun ReportTransactions(rangeType: String) {
         }
         filterReady = true
     }
-    val today = LocalDate.now()
-    // Relative-date fixtures for the linked calendar/list interaction, not ledger data.
-    val dates = remember(today) { (0..20).map { today.minusDays(it.toLong()) } }
+    val dates = remember(entries, today) { (entries.map { LocalDate.parse(it.date) } + today).distinct().sortedDescending() }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val activeIndex by remember { derivedStateOf { listState.firstVisibleItemIndex.coerceIn(dates.indices) } }
@@ -814,13 +796,15 @@ private fun ReportTransactions(rangeType: String) {
                     Box(Modifier.width(4.dp).fillMaxHeight().background(markerColor, RoundedCornerShape(2.dp)))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(if (date == today) "Hari ini" else date.format(DateTimeFormatter.ofPattern("d MMMM yyyy", id)), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        listOf(Triple("Makan siang", "Makan", "−Rp25.000"), Triple("Perjalanan pulang", "Transport", "−Rp24.000"), Triple("Bonus pekerjaan", "Bonus", "+Rp100.000"))
-                            .filter { (_, _, amount) -> transactionFilter == "Semua" || amount.startsWith(if (transactionFilter == "Masuk") "+" else "−") }
-                            .forEach { (note, category, amount) ->
-                            val incoming = amount.startsWith("+")
-                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (incoming) Color(0xFFD9E1CD) else Color(0xFFF0D4CB)).padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        entries.filter { it.date == date.toString() && (transactionFilter == "Semua" || it.income == (transactionFilter == "Masuk")) }
+                            .forEach { entry ->
+                            val incoming = entry.income
+                            val note = entry.note.ifBlank { entry.category }
+                            val category = entry.category
+                            val amount = "${if (incoming) "+" else "−"}Rp${java.text.NumberFormat.getIntegerInstance(id).format(entry.amount)}"
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(enabled = entry.savingsId == null) { onEdit(entry) }.background(if (incoming) Color(0xFFD9E1CD) else Color(0xFFF0D4CB)).padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Box(Modifier.size(38.dp).background(if (incoming) Color(0xFFC0D0AF) else Color(0xFFE8B7AC), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                                    Glyph(category, Modifier.size(20.dp), if (incoming) Color(0xFF36502F) else Color(0xFF883F3C))
+                                    Glyph(if (entry.savingsId != null) "transfer" else category, Modifier.size(20.dp), if (incoming) Color(0xFF36502F) else Color(0xFF883F3C))
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(note, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -837,30 +821,6 @@ private fun ReportTransactions(rangeType: String) {
     }
 }
 
-}
-
-@Composable
-private fun History() {
-    var filter by rememberSaveable { mutableStateOf("Semua") }
-    Text("Buku catatan Anda", fontSize = 12.sp, color = Color(0xFF6A635D))
-    Text("Setiap transaksi,\nlebih jelas.", fontFamily = Nunito, fontSize = 40.sp, lineHeight = 45.sp, letterSpacing = (-1.6).sp)
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("Semua", "Keluar", "Masuk", "Transfer").forEach { label -> FilterChip(selected = filter == label, onClick = { filter = label }, label = { Text(label, fontSize = 12.sp) }, shape = RoundedCornerShape(22.dp), border = null, colors = FilterChipDefaults.filterChipColors(containerColor = Color(0xFFFFFDF4), selectedContainerColor = Yellow, selectedLabelColor = Ink)) }
-    }
-    val rows = listOf(Triple("Kopi sore", "−Rp35.000", "Keluar"), Triple("Ojek pulang", "−Rp24.000", "Keluar"), Triple("Ke Tabungan", "Rp500.000", "Transfer"), Triple("Gaji Juni", "+Rp5.000.000", "Masuk"))
-    Column {
-        rows.filter { filter == "Semua" || it.third == filter }.forEach { (title, amount, type) ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                Box(Modifier.size(42.dp).background(Color(0xFFFFFDF4), RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
-                    Glyph(when (title) { "Kopi sore" -> "coffee"; "Ojek pulang" -> "motorcycle"; "Ke Tabungan" -> "transfer"; else -> "payday" }, Modifier.size(21.dp))
-                }
-                Column(Modifier.weight(1f)) { Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp); Text("$type · Juni 2026", fontSize = 10.sp, color = Color(0xFF6A635D)) }
-                Text(amount, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
-            }
-            HorizontalDivider(color = Ink.copy(alpha = .12f))
-        }
-    }
-    Text("Daftar contoh untuk meninjau tampilan, bukan ledger lengkap.", fontSize = 12.sp)
 }
 
 /** Small locally drawn line-icon set; no extra icon dependency. */

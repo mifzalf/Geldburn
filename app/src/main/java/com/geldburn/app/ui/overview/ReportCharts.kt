@@ -36,23 +36,24 @@ private val chartLocale = Locale.forLanguageTag("id-ID")
 private fun rupiah(value: Long) = "Rp${NumberFormat.getIntegerInstance(chartLocale).format(value)}"
 
 @Composable
-internal fun ReportCharts(rangeType: String, rangeOffset: Int = 0) {
+internal fun ReportCharts(rangeType: String, rangeOffset: Int = 0, entries: List<com.geldburn.app.data.LedgerEntry> = emptyList(), bounds: Pair<LocalDate, LocalDate>? = null) {
     val now = LocalDate.now()
-    val today = when (rangeType) {
+    val today = bounds?.second ?: when (rangeType) {
         "Harian" -> now.minusDays(rangeOffset.toLong())
         "Mingguan" -> if (rangeOffset == 0) now else now.minusDays((now.dayOfWeek.value - 1).toLong()).minusWeeks(rangeOffset.toLong()).plusDays(6)
         "Bulanan" -> if (rangeOffset == 0) now else now.withDayOfMonth(1).minusMonths(rangeOffset.toLong()).let { it.withDayOfMonth(it.lengthOfMonth()) }
         else -> now
     }
-    val start = when (rangeType) {
+    val start = bounds?.first ?: when (rangeType) {
         "Harian" -> today
         "Mingguan" -> today.minusDays((today.dayOfWeek.value - 1).toLong())
         else -> today.withDayOfMonth(1)
     }
-    // Internally consistent UI fixtures only. No ledger or schedule is connected yet.
+    val grouped = entries.filter { it.date <= now.toString() }.groupBy { it.date }
     val days = (0..java.time.temporal.ChronoUnit.DAYS.between(start, today).toInt()).map { index ->
-        ChartDay(start.plusDays(index.toLong()), if (index == 0) 4500000L else if (index % 6 == 0) 150000L else 0L,
-            25000L + (index % 5) * 15000L)
+        val date = start.plusDays(index.toLong())
+        val rows = grouped[date.toString()].orEmpty()
+        ChartDay(date, rows.filter { it.income }.sumOf { it.amount }, rows.filter { !it.income }.sumOf { it.amount })
     }
     val incoming = days.sumOf { it.incoming }
     val outgoing = days.sumOf { it.outgoing }
@@ -114,8 +115,7 @@ internal fun ReportCharts(rangeType: String, rangeOffset: Int = 0) {
             val periodLabel = when (rangeType) {
                 "Harian" -> today.format(DateTimeFormatter.ofPattern("d MMM", chartLocale))
                 "Mingguan" -> "${start.format(dateFormat)}–${start.plusDays(6).format(dateFormat)}"
-                "Periode" -> "Periode belum diatur"
-                "Rentang khusus" -> "Rentang belum diatur"
+                "Periode", "Rentang khusus" -> "${start.format(dateFormat)}–${today.format(dateFormat)}"
                 else -> today.format(DateTimeFormatter.ofPattern("MMMM yyyy", chartLocale)).replaceFirstChar { it.titlecase(chartLocale) }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -165,8 +165,7 @@ internal fun ReportCharts(rangeType: String, rangeOffset: Int = 0) {
                     Text(when (rangeType) {
                         "Harian" -> today.format(DateTimeFormatter.ofPattern("d MMM yyyy", chartLocale))
                         "Mingguan" -> "${start.format(dateFormat)}–${start.plusDays(6).format(dateFormat)}"
-                        "Periode" -> "Periode belum diatur"
-                        "Rentang khusus" -> "Rentang belum diatur"
+                        "Periode", "Rentang khusus" -> "${start.format(dateFormat)}–${today.format(dateFormat)}"
                         else -> today.format(DateTimeFormatter.ofPattern("MMMM yyyy", chartLocale)).replaceFirstChar { it.titlecase(chartLocale) }
                     }, fontSize = 11.sp, color = Ink.copy(alpha = .8f))
                 }
@@ -174,8 +173,7 @@ internal fun ReportCharts(rangeType: String, rangeOffset: Int = 0) {
                     containerColor = if (incomeCategories) Color(0xFF365A42) else Color(0xFF65428C), contentColor = Color.White
                 )) { Text(if (incomeCategories) "Masuk ⇄" else "Keluar ⇄", fontSize = 12.sp) }
             }
-            val categories = if (incomeCategories) listOf("Gaji" to 4500000L, "Bonus" to (incoming - 4500000L))
-                else listOf("Makan" to outgoing * 50 / 100, "Belanja" to outgoing * 30 / 100, "Transport" to outgoing - outgoing * 50 / 100 - outgoing * 30 / 100)
+            val categories = com.geldburn.app.data.LedgerMath.categories(entries.filter { it.date <= now.toString() }, start, today, incomeCategories)
             val visibleCategories = categories.filter { it.second > 0 }.sortedByDescending { it.second }
             val largest = visibleCategories.maxOfOrNull { it.second } ?: 1L
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Bottom) {
