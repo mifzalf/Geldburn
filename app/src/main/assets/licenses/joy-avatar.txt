@@ -1,0 +1,7 @@
+Joy avatar uses Notionists by Vijay Verma via DiceBear.
+Source: https://api.dicebear.com/9.x/notionists/svg?seed=Geldburn&size=320&backgroundColor=transparent
+Style: https://www.dicebear.com/styles/notionists/
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Changes: SVG rasterized to PNG for Android; displayed cropped on a lavender background.
+This is a licensed illustration, not an original illustration by Geldburn.
