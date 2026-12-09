@@ -130,7 +130,7 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
                     .fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Ink).padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                listOf("Beranda", "Laporan", "Riwayat").forEach { label ->
+                listOf("Beranda", "Laporan", "Tabungan").forEach { label ->
                     TextButton(
                         onClick = { page = label }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         contentPadding = PaddingValues(0.dp),
@@ -141,7 +141,7 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
                         ),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Glyph(when (label) { "Beranda" -> "home"; "Laporan" -> "chart"; else -> "history" }, Modifier.size(21.dp).semantics { contentDescription = label }, if (page == label) Ink else Color(0xFFBBBBBB))
+                            Glyph(when (label) { "Beranda" -> "home"; "Laporan" -> "chart"; else -> "savings" }, Modifier.size(21.dp).semantics { contentDescription = label }, if (page == label) Ink else Color(0xFFBBBBBB))
                             if (page == label) Text(label, fontSize = 11.sp, lineHeight = 14.sp)
                         }
                     }
@@ -245,7 +245,8 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
                     Text("Pengaturan belum tersedia pada tahap pratinjau tampilan ini.", fontSize = 13.sp)
                     TextButton(onClick = { page = "Beranda" }) { Text("Kembali ke beranda") }
                 }
-                else -> History()
+                "Tabungan" -> SavingsScreen()
+                else -> Unit
             }
         }
     }
