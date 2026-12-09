@@ -888,6 +888,46 @@ internal fun Glyph(name: String, modifier: Modifier = Modifier, color: Color = I
             drawPath(path,color,style=Stroke(1.7f*scale))
         }
         when (name) {
+            "settings-chevron" -> { line(9f,5f,16f,12f); line(16f,12f,9f,19f) }
+            "appearance" -> {
+                circle(12f,12f,4f)
+                line(12f,2f,12f,4f); line(12f,20f,12f,22f)
+                line(2f,12f,4f,12f); line(20f,12f,22f,12f)
+                line(5f,5f,6.5f,6.5f); line(17.5f,17.5f,19f,19f)
+                line(5f,19f,6.5f,17.5f); line(17.5f,6.5f,19f,5f)
+            }
+            "backup" -> {
+                line(3f,15f,3f,21f); line(3f,21f,21f,21f); line(21f,21f,21f,15f)
+                line(12f,16f,12f,3f); line(7f,8f,12f,3f); line(12f,3f,17f,8f)
+            }
+            "restore" -> {
+                outline(5f to 2f,15f to 2f,20f to 7f,20f to 22f,5f to 22f)
+                line(15f,2f,15f,7f); line(15f,7f,20f,7f)
+                line(12f,10f,12f,18f); line(8f,14f,12f,18f); line(12f,18f,16f,14f)
+            }
+            "lock" -> {
+                rect(5f,10f,14f,11f); arc(8f,2f,8f,12f,180f,180f)
+                line(8f,8f,8f,10f); line(16f,8f,16f,10f); line(12f,14f,12f,17f)
+            }
+            "privacy" -> {
+                outline(12f to 2f,21f to 6f,19f to 16f,12f to 22f,5f to 16f,3f to 6f)
+                line(8f,12f,11f,15f); line(11f,15f,16f,9f)
+            }
+            "guide" -> {
+                outline(2f to 4f,8f to 4f,12f to 6f,16f to 4f,22f to 4f,22f to 20f,16f to 20f,12f to 22f,8f to 20f,2f to 20f)
+                line(12f,6f,12f,22f); line(5f,9f,8f,9f); line(16f,9f,19f,9f)
+            }
+            "license" -> {
+                rect(4f,2f,16f,15f); line(7f,6f,17f,6f); line(7f,9f,14f,9f)
+                circle(12f,15f,3f); line(10f,18f,9f,23f); line(9f,23f,12f,21f)
+                line(12f,21f,15f,23f); line(15f,23f,14f,18f)
+            }
+            "info" -> { circle(12f,12f,9f); dot(12f,7f); line(12f,11f,12f,17f) }
+            "delete" -> {
+                line(3f,6f,21f,6f); line(9f,3f,15f,3f); line(9f,3f,9f,6f); line(15f,3f,15f,6f)
+                outline(5f to 6f,7f to 22f,17f to 22f,19f to 6f)
+                line(10f,10f,10f,18f); line(14f,10f,14f,18f)
+            }
             "more-options" -> {
                 dot(12f,5f); dot(12f,12f); dot(12f,19f)
             }
