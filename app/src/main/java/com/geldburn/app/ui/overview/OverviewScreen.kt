@@ -238,13 +238,7 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
                     FlowCardStack(hidden)
                 }
                 "Laporan" -> ReportLanding()
-                "Profil" -> {
-                    Text("Profil & pengaturan", style = MaterialTheme.typography.titleLarge)
-                    Text("Geldburn di perangkat ini", style = MaterialTheme.typography.titleMedium)
-                    Text("Tanpa akun atau login. Data tampilan saat ini masih berupa contoh.", fontSize = 13.sp)
-                    Text("Pengaturan belum tersedia pada tahap pratinjau tampilan ini.", fontSize = 13.sp)
-                    TextButton(onClick = { page = "Beranda" }) { Text("Kembali ke beranda") }
-                }
+                "Profil" -> SettingsScreen(onBack = { page = "Beranda" })
                 "Tabungan" -> SavingsScreen()
                 else -> Unit
             }
