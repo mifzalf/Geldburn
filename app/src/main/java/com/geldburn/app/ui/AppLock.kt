@@ -18,8 +18,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 internal fun AppLock(enabled: Boolean, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
+    val window = (context as? android.app.Activity)?.window
     var unlocked by remember { mutableStateOf(false) }
-    var prompting by remember { mutableStateOf(false) }
+    var prompting by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var unavailable by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         prompting = false
         unlocked = it.resultCode == android.app.Activity.RESULT_OK
@@ -27,7 +29,11 @@ internal fun AppLock(enabled: Boolean, content: @Composable () -> Unit) {
     fun authenticate() {
         val manager = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         val intent = manager.createConfirmDeviceCredentialIntent("Geldburn", "Buka kunci aplikasi")
-        if (intent != null) { prompting = true; launcher.launch(intent) }
+        if (intent != null) { prompting = true; launcher.launch(intent) } else unavailable = true
+    }
+    DisposableEffect(window, enabled) {
+        if (enabled) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { if (enabled) window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
     }
     DisposableEffect(owner, enabled) {
         val observer = LifecycleEventObserver { _, event ->
@@ -37,9 +43,12 @@ internal fun AppLock(enabled: Boolean, content: @Composable () -> Unit) {
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
     if (!enabled || unlocked) content() else {
-        LaunchedEffect(enabled) { authenticate() }
+        LaunchedEffect(enabled) { if (!prompting) authenticate() }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Button(onClick = { authenticate() }, enabled = !prompting) { Text("Buka Geldburn") }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (unavailable) Text("Aktifkan kembali kunci layar perangkat untuk membuka aplikasi.")
+                Button(onClick = { authenticate() }, enabled = !prompting) { Text("Buka Geldburn") }
+            }
         }
     }
 }

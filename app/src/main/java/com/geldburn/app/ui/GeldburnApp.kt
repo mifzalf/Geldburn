@@ -24,16 +24,16 @@ internal val Paper = Color(0xFFF3F0DE)
 internal val Ink = Color(0xFF332936)
 internal val Purple = Color(0xFF9162BA)
 internal val Yellow = Color(0xFFFFC400)
+internal val LocalAmountsHidden = compositionLocalOf { false }
 
 @Composable
 internal fun GeldburnApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val preferences by remember { com.geldburn.app.data.PreferencesStore(context) }.values.collectAsState(initial = null)
     if (preferences == null) return
-    val dark = preferences!!.theme == "Gelap" || (preferences!!.theme == "Ikuti sistem" && androidx.compose.foundation.isSystemInDarkTheme())
     val base = Typography()
     MaterialTheme(
-        colorScheme = if (dark) androidx.compose.material3.darkColorScheme(primary = Color(0xFFD4B2EC), background = Color(0xFF29242D), surface = Color(0xFF29242D), onSurface = Color(0xFFF3F0DE)) else lightColorScheme(
+        colorScheme = lightColorScheme(
             primary = Color(0xFF72509A), onPrimary = Color.White,
             background = Paper, onBackground = Ink,
             surface = Paper, onSurface = Ink,
@@ -47,7 +47,12 @@ internal fun GeldburnApp() {
             titleMedium = base.titleMedium.copy(fontFamily = Nunito, fontSize = 18.sp, letterSpacing = (-0.45).sp, fontWeight = FontWeight.ExtraBold),
             labelLarge = base.labelLarge.copy(fontFamily = Nunito, letterSpacing = 0.sp, fontWeight = FontWeight.ExtraBold),
         ),
-    ) { AppLock(preferences!!.locked) { OverviewScreen() } }
+    ) {
+        CompositionLocalProvider(LocalAmountsHidden provides preferences!!.hide,
+            androidx.compose.material3.LocalContentColor provides Ink) {
+            AppLock(preferences!!.locked) { OverviewScreen() }
+        }
+    }
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)

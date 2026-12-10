@@ -31,18 +31,18 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun SettingsScreen(onBack: () -> Unit) {
     val settingsContext = LocalContext.current
-    val periodDb = remember { com.geldburn.app.data.GeldburnDatabase.get(settingsContext) }
-    val periodRecords by periodDb.ledger().periods().collectAsState(initial = emptyList())
     val periodScope = rememberCoroutineScope()
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     val preferences = remember { com.geldburn.app.data.PreferencesStore(settingsContext) }
     val saved by preferences.values.collectAsState(initial = com.geldburn.app.data.AppPreferences())
     val name = saved.name
     var draftName by rememberSaveable { mutableStateOf("") }
-    val theme = saved.theme
     val hide = saved.hide
-    var period by rememberSaveable { mutableStateOf("Bulanan kalender") }
-    var day by rememberSaveable { mutableStateOf("25") }
+    var periodId by rememberSaveable { mutableStateOf<String?>(null) }
+    var periodName by rememberSaveable { mutableStateOf("") }
+    var day by rememberSaveable { mutableStateOf("") }
+    var periodForm by rememberSaveable { mutableStateOf(false) }
+    var deletePeriod by remember { mutableStateOf<com.geldburn.app.data.NamedPeriod?>(null) }
     val defaultRange = saved.range
     val avatar = saved.avatar
     var notice by remember { mutableStateOf<String?>(null) }
@@ -52,7 +52,7 @@ internal fun SettingsScreen(onBack: () -> Unit) {
     val licenses = remember { runCatching { context.assets.list("licenses")?.toList().orEmpty() }.getOrDefault(emptyList()) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Pengaturan", fontFamily = Nunito, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            Text("Pengaturan", color = Ink, fontFamily = Nunito, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             TextButton(onClick = onBack) { Text("Kembali", color = Ink) }
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Purple).joyBackdrop("saldo").padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -70,19 +70,24 @@ internal fun SettingsScreen(onBack: () -> Unit) {
             Text("Profil lokal · tanpa akun atau login", fontSize = 11.sp, color = Color.White.copy(alpha = .85f))
         }
         SettingsGroup("Tampilan", Color(0xFFD9E1CD), "income") {
-            SettingsRow("appearance", "Tema aplikasi", theme) { sheet = "Tema aplikasi" }
-            SettingsRow("eye-closed", "Privasi nominal", if (hide) "Sembunyikan saat dibuka" else "Tampilkan saat dibuka") { sheet = "Privasi nominal" }
+            SettingsToggle("eye-closed", "Privasi nominal", if (hide) "Sembunyikan saat dibuka" else "Tampilkan saat dibuka", hide) { value ->
+                periodScope.launch { preferences.setHideAmounts(value) }
+            }
         }
         SettingsGroup("Periode & laporan", Yellow, "categories") {
-            SettingsRow("calendar", "Periode pencatatan", if (period == "Periode khusus") "Mulai tanggal $day" else period) { val anchor = periodRecords.lastOrNull()?.anchor ?: 1; period = if (anchor == 1) "Bulanan kalender" else "Periode khusus"; day = anchor.toString(); sheet = "Periode pencatatan" }
-            SettingsRow("range-list", "Rentang default laporan", defaultRange) { sheet = "Rentang default laporan" }
+            SettingsRow("calendar", "Periode pencatatan", "${saved.periods.size} periode") { periodForm = false; sheet = "Periode pencatatan" }
+            SettingsRow("range-list", "Rentang default laporan", if (defaultRange == "Periode") saved.periods.find { it.id == saved.selectedPeriod }?.let { "Periode · ${it.name}" } ?: "Periode" else defaultRange) { sheet = "Rentang default laporan" }
         }
         SettingsGroup("Data & cadangan", Color(0xFFB7D3E8), "heatmap") {
             SettingsRow("backup", "Backup data", if (saved.lastBackup == 0L) "Cadangan terakhir: belum ada" else java.text.DateFormat.getDateTimeInstance().format(java.util.Date(saved.lastBackup))) { sheet = "Backup data" }
             SettingsRow("restore", "Restore data", "Pulihkan dari file cadangan") { sheet = "Restore data" }
         }
         SettingsGroup("Keamanan", Color(0xFFE4D8EF), "income") {
-            SettingsRow("lock", "Kunci aplikasi", if (saved.locked) "Aktif" else "Nonaktif") { sheet = "Kunci aplikasi" }
+            SettingsToggle("lock", "Kunci aplikasi", if (saved.locked) "Aktif" else "Nonaktif", saved.locked) { enabled ->
+                val manager = context.getSystemService(android.content.Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+                if (enabled && !manager.isDeviceSecure) notice = "Atur PIN atau password perangkat terlebih dahulu."
+                else periodScope.launch { preferences.boolean("locked", enabled) }
+            }
         }
         SettingsGroup("Bantuan & tentang", Color(0xFFEBD5C2), "heatmap") {
             SettingsRow("guide", "Panduan singkat", "Catat, pahami, dan sisihkan") { sheet = "Panduan singkat" }
@@ -117,26 +122,29 @@ internal fun SettingsScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                "Tema aplikasi" -> {
-                    listOf("Ikuti sistem", "Terang", "Gelap").forEach { option -> SettingsChoice(option, theme == option) { periodScope.launch { preferences.text("theme", option) } } }
-                }
-                "Privasi nominal" -> {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Sembunyikan nominal saat aplikasi dibuka", modifier = Modifier.weight(1f), fontSize = 14.sp)
-                        Switch(checked = hide, onCheckedChange = { value -> periodScope.launch { preferences.setHideAmounts(value) } })
-                    }
-                }
                 "Periode pencatatan" -> {
-                    listOf("Bulanan kalender", "Periode khusus").forEach { option -> SettingsChoice(option, period == option) { period = option } }
-                    if (period == "Periode khusus") {
-                        OutlinedTextField(day, { if (it.length <= 2 && it.all { char -> char in '0'..'9' }) day = it }, label = { Text("Tanggal mulai (1–28)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth(), isError = day.toIntOrNull() !in 1..28)
-                        val d = day.toIntOrNull()
-                        if (d in 1..28) Text(if (d == 1) "1 Januari–31 Januari" else "$d Januari–${d!! - 1} Februari", fontSize = 13.sp)
-                    } else Text("Tanggal 1 sampai hari terakhir setiap bulan.", fontSize = 13.sp)
-                    Button(onClick = { periodScope.launch { try { com.geldburn.app.data.Periods.change(periodDb, if (period == "Bulanan kalender") 1 else day.toInt()); sheet = null } catch (_: Exception) { notice = "Periode gagal disimpan." } } }, enabled = period != "Periode khusus" || day.toIntOrNull() in 1..28, modifier = Modifier.fillMaxWidth()) { Text("Simpan perubahan") }
+                    saved.periods.forEach { p ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${p.name} · tanggal ${p.day}", modifier = Modifier.weight(1f))
+                            TextButton(onClick = { periodId = p.id; periodName = p.name; day = p.day.toString(); periodForm = true }) { Text("Edit") }
+                            TextButton(onClick = { deletePeriod = p }) { Text("Hapus") }
+                        }
+                    }
+                    if (periodForm) {
+                        OutlinedTextField(periodName, { periodName = it.take(40) }, label = { Text("Nama periode") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(day, { if (it.length <= 2 && it.all { c -> c in '0'..'9' }) day = it }, label = { Text("Tanggal mulai (1–31)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                        if ((day.toIntOrNull() ?: 0) > 28) Text("Jika tanggal tidak tersedia, gunakan hari terakhir bulan tersebut.", fontSize = 12.sp)
+                        Button(enabled = periodName.isNotBlank() && day.toIntOrNull() in 1..31, onClick = { periodScope.launch {
+                            try { preferences.savePeriod(periodId, periodName, day.toInt()); periodForm = false }
+                            catch (e: Exception) { notice = e.message ?: "Periode gagal disimpan." }
+                        } }, modifier = Modifier.fillMaxWidth()) { Text("Simpan periode") }
+                    } else Button(onClick = { periodId = null; periodName = ""; day = ""; periodForm = true }, modifier = Modifier.fillMaxWidth()) { Text("Tambah periode") }
                 }
                 "Rentang default laporan" -> {
-                    listOf("Harian", "Mingguan", "Bulanan", "Periode").forEach { option -> SettingsChoice(option, defaultRange == option) { periodScope.launch { preferences.text("range", option) } } }
+                    listOf("Harian", "Mingguan", "Bulanan").forEach { option -> SettingsChoice(option, defaultRange == option) { periodScope.launch { preferences.text("range", option) } } }
+                    Text("Periode", fontWeight = FontWeight.Bold)
+                    if (saved.periods.isEmpty()) TextButton(onClick = { periodForm = false; sheet = "Periode pencatatan" }) { Text("Buat periode") }
+                    saved.periods.forEach { p -> SettingsChoice("${p.name} · tanggal ${p.day}", defaultRange == "Periode" && saved.selectedPeriod == p.id) { periodScope.launch { preferences.selectPeriod(p.id) } } }
                 }
                 "Backup data" -> {
                     BackupActions(restore = false)
@@ -144,13 +152,6 @@ internal fun SettingsScreen(onBack: () -> Unit) {
                 "Restore data" -> {
                     Text("Pemulihan akan menggantikan data saat ini, bukan menggabungkannya.", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     BackupActions(restore = true)
-                }
-                "Kunci aplikasi" -> {
-                    Switch(checked = saved.locked, onCheckedChange = { enabled ->
-                        val manager = context.getSystemService(android.content.Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
-                        if (enabled && !manager.isDeviceSecure) notice = "Atur PIN atau password perangkat terlebih dahulu."
-                        else periodScope.launch { preferences.boolean("locked", enabled) }
-                    })
                 }
                 "Panduan singkat" -> {
                     Text("Catat uang harian", fontWeight = FontWeight.ExtraBold)
@@ -166,7 +167,7 @@ internal fun SettingsScreen(onBack: () -> Unit) {
                     Text("Mikrofon", fontWeight = FontWeight.ExtraBold)
                     Text("Input suara menggunakan layanan pengenalan Android. Pemrosesan belum tentu offline; akses mikrofon dikelola layanan tersebut.", fontSize = 13.sp)
                     Text("File cadangan", fontWeight = FontWeight.ExtraBold)
-                    Text("Simpan cadangan di tempat aman. File dienkripsi dengan password. Password yang terlupa tidak dapat dipulihkan.", fontSize = 13.sp)
+                    Text("Backup tidak memakai password dan tidak dienkripsi. Siapa pun yang memiliki file dapat membaca isinya. Simpan di tempat aman.", fontSize = 13.sp)
                 }
                 "Lisensi & atribusi" -> {
                     Text("Tipografi: Nunito dan Manrope. Avatar saat ini berupa ilustrasi vektor khusus Geldburn; aset Notionists lama tetap disertakan dengan atribusinya.", fontSize = 13.sp)
@@ -182,9 +183,9 @@ internal fun SettingsScreen(onBack: () -> Unit) {
                 }
                 "Hapus semua data" -> {
                     var confirmation by remember { mutableStateOf("") }
-                    OutlinedTextField(confirmation, { confirmation = it }, label = { Text("Ketik HAPUS untuk konfirmasi") }, modifier = Modifier.fillMaxWidth())
-                    Button(enabled = confirmation == "HAPUS", onClick = { periodScope.launch {
-                        try { com.geldburn.app.data.BackupStore(context).replace(com.geldburn.app.data.BackupStore.Snapshot(emptyList(), emptyList(), emptyList())); preferences.clear(); sheet = null }
+                    OutlinedTextField(confirmation, { confirmation = it }, label = { Text("Ketik GeldBurnHAPUS untuk konfirmasi") }, modifier = Modifier.fillMaxWidth())
+                    Button(enabled = confirmation == "GeldBurnHAPUS", onClick = { periodScope.launch {
+                        try { com.geldburn.app.data.BackupStore(context).reset(); sheet = null }
                         catch (_: Exception) { notice = "Penghapusan gagal." }
                     } }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF883F3C)), modifier = Modifier.fillMaxWidth()) { Text("Hapus semua data") }
                 }
@@ -192,6 +193,7 @@ internal fun SettingsScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(8.dp))
         }
     }
+    deletePeriod?.let { p -> AlertDialog(onDismissRequest = { deletePeriod = null }, title = { Text("Hapus periode ${p.name}?") }, text = { Text("Transaksi tidak dihapus. Jika periode ini sedang digunakan, rentang default kembali ke Bulanan.") }, dismissButton = { TextButton(onClick = { deletePeriod = null }) { Text("Batal") } }, confirmButton = { TextButton(onClick = { periodScope.launch { preferences.deletePeriod(p.id); deletePeriod = null; periodForm = false } }) { Text("Hapus") } }) }
     notice?.let { message -> AlertDialog(onDismissRequest = { notice = null }, containerColor = Paper,
         title = { Text("Pengaturan") }, text = { Text(message) },
         confirmButton = { TextButton(onClick = { notice = null }) { Text("Mengerti") } }) }
@@ -214,6 +216,18 @@ private fun SettingsRow(icon: String, title: String, subtitle: String, tint: Col
             Text(subtitle, fontSize = 11.sp, color = tint.copy(alpha = .8f))
         }
         Glyph("settings-chevron", Modifier.size(16.dp), tint)
+    }
+}
+
+@Composable
+private fun SettingsToggle(icon: String, title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Glyph(icon, Modifier.size(23.dp), Ink)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text(subtitle, fontSize = 11.sp, color = Ink.copy(alpha = .8f))
+        }
+        Switch(checked = checked, onCheckedChange = onChange, modifier = Modifier.semantics { contentDescription = title })
     }
 }
 

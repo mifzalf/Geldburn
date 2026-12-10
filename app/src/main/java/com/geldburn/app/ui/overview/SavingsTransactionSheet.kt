@@ -88,7 +88,7 @@ internal fun SavingsTransactionSheet(title: String, history: List<com.geldburn.a
                                 Text(oldNote, fontSize = 12.sp)
                                 Text("${if (wasDeposit) "Setor" else "Tarik"} · ${LocalDate.parse(entry.date).format(DateTimeFormatter.ofPattern("d MMM", locale))}", fontSize = 10.sp)
                             }
-                            Text("${if (wasDeposit) "+" else "−"}Rp${java.text.NumberFormat.getIntegerInstance(locale).format(oldAmount)}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(if (LocalAmountsHidden.current) "••••••" else "${if (wasDeposit) "+" else "−"}Rp${java.text.NumberFormat.getIntegerInstance(locale).format(oldAmount)}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

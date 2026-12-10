@@ -31,6 +31,7 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SavingsScreen() {
+    val hidden = LocalAmountsHidden.current
     val model: SavingsViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val storedAccounts by model.accounts.collectAsState()
     val storedEntries by model.entries.collectAsState()
@@ -49,7 +50,7 @@ internal fun SavingsScreen() {
     var menuIndex by remember { mutableIntStateOf(-1) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Tabungan", fontFamily = Nunito, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            Text("Tabungan", color = Ink, fontFamily = Nunito, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             FilledTonalIconButton(enabled = !busy && storedAccounts != null && storedEntries != null, onClick = { editId = null; name = ""; target = ""; showForm = true },
                 modifier = Modifier.size(48.dp), colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Yellow, contentColor = Ink)) {
                 Glyph("plus", Modifier.size(24.dp).semantics { contentDescription = "Buat tabungan" })
@@ -86,17 +87,17 @@ internal fun SavingsScreen() {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
                     Column {
                         Text("Terkumpul", fontSize = 10.sp, color = foreground.copy(alpha = .8f))
-                        Text("Rp${formatter.format(savedAmount)}", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = foreground)
+                        Text(if (hidden) "••••••" else "Rp${formatter.format(savedAmount)}", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = foreground)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text("Target", fontSize = 10.sp, color = foreground.copy(alpha = .8f))
-                        Text("Rp${formatter.format(targetAmount)}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = foreground)
+                        Text(if (hidden) "••••••" else "Rp${formatter.format(targetAmount)}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = foreground)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BoxWithConstraints(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(15.dp))
                     .background(foreground.copy(alpha = .12f)).semantics {
-                        contentDescription = "Terkumpul ${formatter.format(savedAmount)} dari ${formatter.format(targetAmount)} Rupiah, ${(progress * 100).toInt()} persen"
+                        contentDescription = if (hidden) "Kemajuan ${(progress * 100).toInt()} persen" else "Terkumpul ${formatter.format(savedAmount)} dari ${formatter.format(targetAmount)} Rupiah, ${(progress * 100).toInt()} persen"
                     }) {
                     Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(if (index % 4 == 2) Color(0xFFDAE9BA) else Ink, RoundedCornerShape(15.dp)))
                     // Keep the percentage next to the fill edge, including 0% and 100%.

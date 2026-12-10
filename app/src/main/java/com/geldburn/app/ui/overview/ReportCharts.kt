@@ -37,6 +37,9 @@ private fun rupiah(value: Long) = "Rp${NumberFormat.getIntegerInstance(chartLoca
 
 @Composable
 internal fun ReportCharts(rangeType: String, rangeOffset: Int = 0, entries: List<com.geldburn.app.data.LedgerEntry> = emptyList(), bounds: Pair<LocalDate, LocalDate>? = null) {
+    val privacy = LocalAmountsHidden.current
+    var hidden by rememberSaveable(privacy) { mutableStateOf(privacy) }
+    fun displayed(value: Long) = if (hidden) "••••••" else rupiah(value)
     val now = LocalDate.now()
     val today = bounds?.second ?: when (rangeType) {
         "Harian" -> now.minusDays(rangeOffset.toLong())
@@ -69,7 +72,7 @@ internal fun ReportCharts(rangeType: String, rangeOffset: Int = 0, entries: List
             title = { Text(if (selectedIncome) "Pemasukan" else "Pengeluaran") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(selection.date.format(DateTimeFormatter.ofPattern("d MMMM yyyy", chartLocale)))
-                Text("${if (selectedIncome) "+" else "−"}${rupiah(if (selectedIncome) selection.incoming else selection.outgoing)}", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                Text("${if (selectedIncome) "+" else "−"}${displayed(if (selectedIncome) selection.incoming else selection.outgoing)}", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             } },
             confirmButton = { TextButton(onClick = { selected = -1 }) { Text("Tutup") } })
     }
@@ -88,7 +91,6 @@ internal fun ReportCharts(rangeType: String, rangeOffset: Int = 0, entries: List
         }.clip(RoundedCornerShape(28.dp))
             .background(Color(0xFF285D70)).joyBackdrop("summary").padding(horizontal = 26.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            var hidden by rememberSaveable { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Selisih", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
                 CardOrnament("summary", Modifier.size(38.dp))
@@ -140,7 +142,7 @@ internal fun ReportCharts(rangeType: String, rangeOffset: Int = 0, entries: List
                                     Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(3.dp))
                                         .background(if (value == null) Ink.copy(alpha = .06f) else palette[level(value, if (incomingCell) maxIncoming else maxOutgoing)])
                                         .clickable(enabled = day != null, onClickLabel = "Lihat nominal") { selectedIncome = incomingCell; selected = index }
-                                        .semantics { contentDescription = "${date.format(dateFormat)}, ${if (incomingCell) "masuk" else "keluar"}, ${value?.let { rupiah(it) } ?: "belum ada data"}" })
+                                        .semantics { contentDescription = "${date.format(dateFormat)}, ${if (incomingCell) "masuk" else "keluar"}, ${value?.let { displayed(it) } ?: "belum ada data"}" })
                                 }
                             }
                         }
@@ -178,9 +180,9 @@ internal fun ReportCharts(rangeType: String, rangeOffset: Int = 0, entries: List
             val largest = visibleCategories.maxOfOrNull { it.second } ?: 1L
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.Bottom) {
                 visibleCategories.forEach { (name, amount) ->
-                    Column(Modifier.width(88.dp).semantics { contentDescription = "$name, ${rupiah(amount)}" },
+                    Column(Modifier.width(88.dp).semantics { contentDescription = "$name, ${displayed(amount)}" },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(rupiah(amount), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        Text(displayed(amount), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                         Box(Modifier.fillMaxWidth().height(155.dp).clip(RoundedCornerShape(40.dp)).background(Paper), contentAlignment = Alignment.BottomCenter) {
                             Box(Modifier.fillMaxWidth().fillMaxHeight(amount.toFloat() / largest)
                                 .background(if (incomeCategories) Color(0xFF526C43) else Purple, RoundedCornerShape(40.dp)))
