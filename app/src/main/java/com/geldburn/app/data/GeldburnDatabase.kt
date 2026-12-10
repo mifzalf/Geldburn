@@ -11,8 +11,18 @@ import androidx.room.RoomDatabase
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+@androidx.room.Entity
+ data class PreferenceRecord(@androidx.room.PrimaryKey val id: Int = 1, val json: String)
+
 @Dao
 interface LedgerDao {
+    @Query("SELECT * FROM PreferenceRecord WHERE id = 1")
+    fun preferences(): Flow<PreferenceRecord?>
+    @Query("SELECT * FROM PreferenceRecord WHERE id = 1")
+    suspend fun preferencesNow(): PreferenceRecord?
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun putPreferences(record: PreferenceRecord)
+
     @Query("DELETE FROM LedgerEntry")
     suspend fun clearEntries()
     @Query("DELETE FROM SavingsAccount")
@@ -59,7 +69,7 @@ interface LedgerDao {
     suspend fun delete(entry: LedgerEntry): Int
 }
 
-@Database(entities = [LedgerEntry::class, SavingsAccount::class, PeriodRecord::class], version = 2, exportSchema = true)
+@Database(entities = [LedgerEntry::class, SavingsAccount::class, PeriodRecord::class, PreferenceRecord::class], version = 3, exportSchema = true)
 abstract class GeldburnDatabase : RoomDatabase() {
     abstract fun ledger(): LedgerDao
 
@@ -73,6 +83,10 @@ abstract class GeldburnDatabase : RoomDatabase() {
                 override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE LedgerEntry ADD COLUMN savingsId TEXT DEFAULT NULL")
                     db.execSQL("ALTER TABLE SavingsAccount ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+                }
+            }, object : androidx.room.migration.Migration(2, 3) {
+                override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    db.execSQL("CREATE TABLE IF NOT EXISTS `PreferenceRecord` (`id` INTEGER NOT NULL, `json` TEXT NOT NULL, PRIMARY KEY(`id`))")
                 }
             }).build().also { instance = it }
         }
