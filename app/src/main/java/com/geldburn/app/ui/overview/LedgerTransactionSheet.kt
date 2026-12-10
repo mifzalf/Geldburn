@@ -31,7 +31,7 @@ import java.util.UUID
 @Composable
 internal fun LedgerTransactionSheet(initialCategory: String, initialIncome: Boolean, original: LedgerEntry?,
     entries: List<LedgerEntry>, today: LocalDate, busy: Boolean, error: String?,
-    onSave: (LedgerEntry) -> Unit, onDelete: (LedgerEntry) -> Unit, onDismiss: () -> Unit) {
+    onSave: (LedgerEntry) -> Unit, onDelete: (LedgerEntry) -> Unit, onDismiss: () -> Unit, startVoice: Boolean = false) {
     var amount by rememberSaveable { mutableStateOf(original?.amount?.toString().orEmpty()) }
     var note by rememberSaveable { mutableStateOf(original?.note.orEmpty()) }
     var dateText by rememberSaveable { mutableStateOf(original?.date ?: today.toString()) }
@@ -40,6 +40,8 @@ internal fun LedgerTransactionSheet(initialCategory: String, initialIncome: Bool
     val entryId = rememberSaveable { original?.id ?: UUID.randomUUID().toString() }
     var voiceText by remember { mutableStateOf<String?>(null) }
     val voice = rememberVoiceEntry { voiceText = it }
+    var voiceStarted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(startVoice) { if (startVoice && !voiceStarted) { voiceStarted = true; voice() } }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
@@ -66,6 +68,7 @@ internal fun LedgerTransactionSheet(initialCategory: String, initialIncome: Bool
             }
             Text(date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("id-ID"))), fontSize = 12.sp)
             HorizontalDivider(color = Ink.copy(alpha = .16f))
+            TextButton(enabled = !busy, onClick = voice) { Text("Isi dengan suara") }
             Text("Nominal", fontSize = 12.sp, fontWeight = FontWeight.Bold)
             OutlinedTextField(amount, { if (it.length <= 12 && it.all { c -> c in '0'..'9' }) amount = it }, enabled = !busy, prefix = { Text("Rp") }, placeholder = { Text("0") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth())
             Text("Catatan", fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -77,7 +80,7 @@ internal fun LedgerTransactionSheet(initialCategory: String, initialIncome: Bool
                 if (previous.isEmpty()) Text("Belum ada transaksi kategori ini.", fontSize = 12.sp)
                 Column(Modifier.heightIn(max = 130.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     previous.forEach { entry ->
-                        Text("${entry.note.ifBlank { entry.category }} · Rp${java.text.NumberFormat.getIntegerInstance(Locale.forLanguageTag("id-ID")).format(entry.amount)}",
+                        Text("${entry.note.ifBlank { entry.category }} · ${if (LocalAmountsHidden.current) "••••••" else "Rp${java.text.NumberFormat.getIntegerInstance(Locale.forLanguageTag("id-ID")).format(entry.amount)}"}",
                             fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Color(0xFFE4D8EF), RoundedCornerShape(12.dp)).clickable(enabled = !busy) { amount = entry.amount.toString(); note = entry.note }.padding(14.dp))
                     }
                 }
