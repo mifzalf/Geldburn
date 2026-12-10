@@ -22,3 +22,16 @@ keystore.properties
 *.apk
 *.aab
 *.hprof
+
+# Local demo data and its generator (not shipped)
+/test-data/
+/scripts/generate-demo.cjs
+
+# Runtime databases and exported financial data
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.gbk
+*.xlsx
