@@ -15,6 +15,13 @@ class ExportAndVoiceTest {
         assertNull(parseVoice("beli 2 kopi"))
         assertNull(parseVoice("nol rupiah"))
     }
+    @Test fun trailingAmountNeedsNoCurrencyUnit() {
+        assertEquals(5000L, parseVoice("ayam goreng 5000")?.amount)
+        assertEquals("ayam goreng", parseVoice("ayam goreng 5000")?.note)
+        assertEquals(5000L, parseVoice("ayam goreng 5.000")?.amount)
+        assertNull(parseVoice("beli 2 kopi"))
+        assertNull(parseVoice("ayam goreng 0"))
+    }
     @Test fun spokenIndonesianAmounts() {
         mapOf("makan dua puluh lima ribu" to 25000L, "gaji dua juta lima ratus ribu" to 2500000L, "belanja seratus dua puluh lima ribu" to 125000L, "parkir seribu rupiah" to 1000L, "bonus sebelas juta" to 11000000L).forEach { (text, amount) -> assertEquals(text, amount, parseVoice(text)?.amount) }
         assertEquals("makan", parseVoice("makan dua puluh lima ribu rupiah")?.note)
