@@ -77,14 +77,96 @@ class LedgerDaoTest {
         assertEquals("2026-07-24", Periods.range(java.time.LocalDate.parse("2026-06-25"), records).second.toString())
     }
 
-    @Test fun encryptedBackupRoundTripAndTamperRejection() {
+    @Test fun passwordFreeBackupIncludesPreferencesAndRejectsInvalidRecords() {
         val entry = LedgerEntry(income = true, category = "Gaji", amount = 100, note = "Uji", date = "2026-06-01")
-        val snapshot = BackupStore.Snapshot(listOf(entry), emptyList(), emptyList())
-        val bytes = BackupStore.encode(snapshot, "password-test")
-        assertEquals(snapshot, BackupStore.decode(bytes, "password-test"))
-        try { BackupStore.decode(bytes, "wrong-password"); org.junit.Assert.fail("Wrong password accepted") } catch (_: javax.crypto.AEADBadTagException) { }
-        bytes[bytes.lastIndex] = (bytes.last().toInt() xor 1).toByte()
-        try { BackupStore.decode(bytes, "password-test"); org.junit.Assert.fail("Tampering accepted") } catch (_: javax.crypto.AEADBadTagException) { }
+        val snapshot = BackupStore.Snapshot(listOf(entry), emptyList(), emptyList(), AppPreferences(name = "Naya", avatar = 2, hide = true, range = "Periode", periods = listOf(NamedPeriod("pay", "Gajian", 25), NamedPeriod("business", "Usaha", 10)), selectedPeriod = "pay"))
+        val bytes = BackupStore.encode(snapshot)
+        assertEquals(snapshot, BackupStore.decode(bytes))
+        val json = org.json.JSONObject(String(bytes, Charsets.UTF_8))
+        json.getJSONArray("entries").getJSONObject(0).put("amount", -1)
+        try { BackupStore.decode(json.toString().toByteArray()); org.junit.Assert.fail("Invalid amount accepted") } catch (_: IllegalArgumentException) { }
+        try { BackupStore.decode("GBK1legacy".toByteArray()); org.junit.Assert.fail("Legacy encryption accepted") } catch (_: IllegalArgumentException) { }
+        assertEquals(false, BackupStore.decode(BackupStore.encode(snapshot.copy(preferences = snapshot.preferences.copy(locked = true)))).preferences.locked)
+    }
+
+    @Test fun restoreAndResetKeepPreferencesAtomic() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val store = BackupStore(context, db)
+        val old = LedgerEntry(income = true, category = "Gaji", amount = 500, note = "Lama", date = "2026-06-01")
+        db.ledger().insert(old)
+        db.ledger().putPreferences(PreferenceRecord(json = AppPreferences(locked = true).json().toString()))
+        val replacement = BackupStore.Snapshot(listOf(old.copy(amount = 800)), emptyList(), emptyList(), AppPreferences(name = "Naya", hide = true))
+        try { store.replace(replacement.copy(entries = listOf(old.copy(amount = -1)))); org.junit.Assert.fail("Invalid restore accepted") } catch (_: IllegalArgumentException) { }
+        assertEquals(listOf(old), db.ledger().entriesNow())
+        store.replace(replacement)
+        assertEquals(800L, db.ledger().entriesNow().single().amount)
+        val preferences = AppPreferences.fromJson(org.json.JSONObject(db.ledger().preferencesNow()!!.json))
+        assertEquals("Naya", preferences.name)
+        assertEquals(true, preferences.hide)
+        assertEquals(true, preferences.locked)
+        store.reset()
+        assertEquals(emptyList<LedgerEntry>(), db.ledger().entriesNow())
+        assertEquals(AppPreferences(), AppPreferences.fromJson(org.json.JSONObject(db.ledger().preferencesNow()!!.json)))
+    }
+
+    @Test fun namedPeriodsCrudPersistenceAndBackup() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "period-test-${java.util.UUID.randomUUID()}.db"
+        var disk = Room.databaseBuilder(context, GeldburnDatabase::class.java, name).build()
+        try {
+            disk.ledger().putPreferences(PreferenceRecord(json = AppPreferences().json().toString()))
+            var prefs = PreferencesStore(context, disk)
+            prefs.savePeriod(null, "Gajian", 25)
+            prefs.savePeriod(null, "Usaha", 10)
+            val id = prefs.values.first().periods.first().id
+            prefs.selectPeriod(id)
+            prefs.savePeriod(id, "Gajian baru", 31)
+            try { prefs.savePeriod(null, "Usaha", 5); org.junit.Assert.fail("Duplicate name accepted") } catch (_: IllegalArgumentException) { }
+            val before = prefs.values.first()
+            disk.close()
+            disk = Room.databaseBuilder(context, GeldburnDatabase::class.java, name).build()
+            prefs = PreferencesStore(context, disk)
+            assertEquals(before, prefs.values.first())
+            val backup = BackupStore(context, disk)
+            val snapshot = BackupStore.decode(BackupStore.encode(backup.snapshot()))
+            prefs.deletePeriod(id)
+            assertEquals("Bulanan", prefs.values.first().range)
+            assertEquals(null, prefs.values.first().selectedPeriod)
+            backup.replace(snapshot)
+            assertEquals(before, prefs.values.first())
+            backup.reset()
+            assertEquals(AppPreferences(), prefs.values.first())
+        } finally { disk.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun oldPreferencesRemainReadableAndInvalidPeriodsAreRejected() {
+        val json = AppPreferences(range = "Periode").json()
+        json.remove("periods"); json.remove("selectedPeriod")
+        assertEquals(AppPreferences(range = "Periode"), AppPreferences.fromJson(json))
+        listOf(0, 32).forEach { day ->
+            try { AppPreferences(periods = listOf(NamedPeriod("bad", "Uji", day))).validate(); org.junit.Assert.fail("Invalid day accepted") } catch (_: IllegalArgumentException) { }
+        }
+        try { AppPreferences(selectedPeriod = "missing").validate(); org.junit.Assert.fail("Missing selection accepted") } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun demoImportRestoresAndMatchesExpectedBalances() = runBlocking {
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        org.junit.Assume.assumeTrue("Local demo fixture is not included in the repository", instrumentation.context.assets.list("").orEmpty().toList().containsAll(listOf("geldburn-demo.gbk", "expected.json")))
+        val snapshot = BackupStore.decode(instrumentation.context.assets.open("geldburn-demo.gbk").use { it.readBytes() })
+        val expected = org.json.JSONObject(instrumentation.context.assets.open("expected.json").bufferedReader().use { it.readText() })
+        val store = BackupStore(instrumentation.targetContext, db)
+        store.replace(snapshot)
+        val restored = store.snapshot()
+        assertEquals(snapshot, restored)
+        val date = java.time.LocalDate.parse(expected.getString("referenceDate"))
+        assertEquals(expected.getInt("entries"), restored.entries.size)
+        assertEquals(expected.getLong("mainBalanceNow"), LedgerMath.balance(restored.entries, date))
+        restored.accounts.forEach { account ->
+            assertEquals(expected.getJSONObject("savingsBalanceNow").getLong(account.id), SavingsRepository.savingsBalance(restored.entries, account.id, date))
+        }
+        val output = java.io.ByteArrayOutputStream()
+        ExcelExport.write(output, restored.entries, restored.accounts, date.withDayOfMonth(1), date.withDayOfMonth(date.lengthOfMonth()), "Bulanan", date)
+        org.junit.Assert.assertTrue(output.size() > 0)
     }
 
     @Test fun crudIsObservable() = runBlocking {
