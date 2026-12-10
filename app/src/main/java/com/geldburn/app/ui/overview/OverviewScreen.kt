@@ -1,6 +1,8 @@
 package com.geldburn.app.ui.overview
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -111,9 +113,22 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
     val appContext = LocalContext.current
     val prefs by remember { com.geldburn.app.data.PreferencesStore(appContext) }.values.collectAsState(initial = com.geldburn.app.data.AppPreferences())
     var page by rememberSaveable { mutableStateOf("Beranda") }
+    val pageScroll = rememberScrollState()
+    LaunchedEffect(page) { pageScroll.scrollTo(0) }
     var income by rememberSaveable { mutableStateOf(false) }
+    val swapScale = remember { Animatable(1f) }
+    var swapReady by remember { mutableStateOf(false) }
+    LaunchedEffect(income) {
+        if (swapReady) {
+            swapScale.snapTo(.92f)
+            swapScale.animateTo(1f, spring(dampingRatio = .55f, stiffness = 450f))
+        }
+        swapReady = true
+    }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    var startVoice by remember { mutableStateOf(false) }
+    var voiceEntry by remember { mutableStateOf<String?>(null) }
+    var voiceDraft by remember { mutableStateOf<VoiceDraft?>(null) }
+    var closeLedger by remember { mutableStateOf(false) }
     var hidden by rememberSaveable(prefs.hide) { mutableStateOf(prefs.hide) }
     val ledger: LedgerViewModel = viewModel()
     val storedEntries by ledger.entries.collectAsStateWithLifecycle()
@@ -124,6 +139,47 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     val editing = entries.firstOrNull { it.id == editingId }
     val dailyTotals = listOf("Total pengeluaran" to LedgerMath.totals(entries, today, today, false), "Total pemasukan" to LedgerMath.totals(entries, today, today, true))
+    val motionEnabled = android.provider.Settings.Global.getFloat(appContext.contentResolver,
+        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    val countArrival = remember { Animatable(if (motionEnabled) 0f else 1f) }
+    LaunchedEffect(storedEntries != null) {
+        if (storedEntries != null && motionEnabled) countArrival.animateTo(1f, tween(350))
+    }
+    val selectedNavigation = if (page == "Profil") "Beranda" else page
+    val homeArrival = remember { Animatable(if (motionEnabled) 0f else 1f) }
+    val cardArrival = remember { Animatable(if (motionEnabled) 0f else 1f) }
+    val savingsArrival = remember { Animatable(if (motionEnabled) 0f else 1f) }
+    LaunchedEffect(page, motionEnabled) {
+        if (page == "Laporan") {
+            if (motionEnabled) {
+                homeArrival.snapTo(0f)
+                homeArrival.animateTo(1f, tween(170))
+            } else homeArrival.snapTo(1f)
+        }
+        if (page == "Tabungan") {
+            if (motionEnabled) {
+                savingsArrival.snapTo(0f)
+                savingsArrival.animateTo(1f, tween(170))
+            } else savingsArrival.snapTo(1f)
+        }
+    }
+    LaunchedEffect(page, motionEnabled) {
+        if (page == "Beranda") {
+            if (motionEnabled) {
+                homeArrival.snapTo(0f)
+                cardArrival.snapTo(0f)
+                homeArrival.animateTo(1f, tween(170))
+            } else homeArrival.snapTo(1f)
+        }
+    }
+    LaunchedEffect(page, motionEnabled) {
+        if (page == "Beranda") {
+            if (motionEnabled) {
+                cardArrival.snapTo(0f)
+                cardArrival.animateTo(1f, tween(190))
+            } else cardArrival.snapTo(1f)
+        }
+    }
     Scaffold(
         modifier = modifier,
         containerColor = if (page == "Laporan") Purple else Paper,
@@ -138,24 +194,35 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
                     .7f to Color.White.copy(alpha = .94f),
                     1f to Color.White.copy(alpha = .98f),
                 )))
-            Row(
+            BoxWithConstraints(
                 Modifier.padding(top = 64.dp).navigationBarsPadding().padding(horizontal = 22.dp, vertical = 12.dp)
                     .fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Ink).padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                listOf("Beranda", "Laporan", "Tabungan").forEach { label ->
-                    TextButton(
-                        onClick = { page = label }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        contentPadding = PaddingValues(0.dp),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = ButtonDefaults.textButtonColors(
-                            containerColor = if (page == label) Color.White else Color.Transparent,
-                            contentColor = if (page == label) Ink else Color.White,
-                        ),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Glyph(when (label) { "Beranda" -> "home"; "Laporan" -> "chart"; else -> "savings" }, Modifier.size(21.dp).semantics { contentDescription = label }, if (page == label) Ink else Color(0xFFBBBBBB))
-                            if (page == label) Text(label, fontSize = 11.sp, lineHeight = 14.sp)
+                val labels = listOf("Beranda", "Laporan", "Tabungan")
+                val gap = 4.dp
+                val slot = (maxWidth - gap * 2) / 3
+                // The white pill is one continuous surface that moves between fixed hit targets.
+                val pillOffset by androidx.compose.animation.core.animateDpAsState(
+                    (slot + gap) * labels.indexOf(selectedNavigation).coerceAtLeast(0),
+                    tween(if (motionEnabled) 190 else 0), label = "Posisi pill navigasi")
+                Box(Modifier.offset(x = pillOffset).width(slot).height(48.dp)
+                    .background(Color.White, RoundedCornerShape(22.dp)))
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    labels.forEach { label ->
+                        val active = selectedNavigation == label
+                        TextButton(
+                            onClick = { page = label }, modifier = Modifier.width(slot).heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(0.dp), shape = RoundedCornerShape(22.dp),
+                            colors = ButtonDefaults.textButtonColors(
+                                containerColor = Color.Transparent,
+                                contentColor = if (active) Ink else Color.White,
+                            ),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Glyph(when (label) { "Beranda" -> "home"; "Laporan" -> "chart"; else -> "savings" },
+                                    Modifier.size(21.dp).semantics { contentDescription = label }, if (active) Ink else Color(0xFFBBBBBB))
+                                if (active) Text(label, fontSize = 11.sp, lineHeight = 14.sp)
+                            }
                         }
                     }
                 }
@@ -166,8 +233,8 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
         Column(
             // Only the top inset clips the viewport; content scrolls behind the floating nav.
             Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(start = if (page == "Laporan") 10.dp else 22.dp, end = if (page == "Laporan") 10.dp else 22.dp, top = 24.dp,
+                .verticalScroll(pageScroll)
+                .padding(start = 22.dp, end = 22.dp, top = 24.dp,
                     // The 64 dp haze is an overlay, not extra clearance below the last card.
                     bottom = (padding.calculateBottomPadding() - 64.dp).coerceAtLeast(0.dp) + 8.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
@@ -190,17 +257,26 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
                     Image(painterResource(R.drawable.joy_profile), contentDescription = "Profil dan pengaturan", modifier = Modifier.size(58.dp).offset(y = 2.dp))
                 }
             }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
             when (page) {
                 "Beranda" -> {
-                    Row(Modifier.fillMaxWidth().height(108.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().height(108.dp).graphicsLayer {
+                        translationY = (1f - homeArrival.value) * 10.dp.toPx()
+                        alpha = .75f + .25f * homeArrival.value
+                    }, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("hari ini adalah", color = Ink, fontFamily = Manrope, fontSize = 25.sp, lineHeight = 28.sp, letterSpacing = (-0.9).sp)
                             Text("Harimu.", color = Ink, fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, fontSize = 44.sp, lineHeight = 50.sp, letterSpacing = (-1.1).sp)
                         }
-                        TodayCalendar()
+                        TodayCalendar(homeArrival.value)
                     }
                     Column(
-                        Modifier.fillMaxWidth().rotate(2.5f).clip(RoundedCornerShape(28.dp))
+                        Modifier.fillMaxWidth().graphicsLayer {
+                            translationY = (1f - cardArrival.value) * (-10).dp.toPx()
+                            scaleX = .98f + .02f * cardArrival.value
+                            scaleY = .98f + .02f * cardArrival.value
+                            rotationZ = 2.5f
+                        }.clip(RoundedCornerShape(28.dp))
                             .background(Purple).joyBackdrop("saldo").padding(horizontal = 26.dp, vertical = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
@@ -212,7 +288,7 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
                             }
                         }
                         Column {
-                            Text(if (hidden) "••••••" else if (storedEntries == null) "…" else "Rp${java.text.NumberFormat.getIntegerInstance(id).format(LedgerMath.balance(entries, today))}", fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-1.1).sp, fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                            Text(if (hidden) "••••••" else if (storedEntries == null) "…" else "Rp${java.text.NumberFormat.getIntegerInstance(id).format(if (countArrival.value >= 1f) LedgerMath.balance(entries, today) else (LedgerMath.balance(entries, today).toDouble() * countArrival.value.toDouble()).toLong())}", fontSize = 32.sp, lineHeight = 38.sp, letterSpacing = (-1.1).sp, fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, color = Color.White)
                         }
                         val visibleTotals = dailyTotals.filter { it.second > 0 }
                         if (visibleTotals.isNotEmpty()) {
@@ -221,29 +297,45 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
                             visibleTotals.forEach { (label, total) ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text(label, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                    Text(if (hidden) "••••" else "${if (label == "Total pengeluaran") "−" else "+"}Rp${java.text.NumberFormat.getIntegerInstance(id).format(total)}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text(if (hidden) "••••" else "${if (label == "Total pengeluaran") "−" else "+"}Rp${java.text.NumberFormat.getIntegerInstance(id).format(if (countArrival.value >= 1f) total else (total.toDouble() * countArrival.value.toDouble()).toLong())}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                                 }
                             }
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.graphicsLayer {
+                        translationY = (1f - homeArrival.value) * 8.dp.toPx()
+                        alpha = .75f + .25f * homeArrival.value
+                    }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (income) "Catat pemasukan" else "Catat pengeluaran", color = Ink, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                            FilledTonalButton(onClick = { income = !income }, contentPadding = PaddingValues(12.dp), border = androidx.compose.foundation.BorderStroke(1.dp, if (income) Color(0xFF708565) else Color(0xFFB87570)), colors = ButtonDefaults.filledTonalButtonColors(containerColor = if (income) Color(0xFFD9E1CD) else Color(0xFFF0D4CB), contentColor = if (income) Color(0xFF36502F) else Color(0xFF883F3C))) {
+                            AnimatedContent(targetState = income, modifier = Modifier.weight(1f), transitionSpec = {
+                                (fadeIn(tween(170)) + slideInHorizontally(tween(200)) { it / 5 }) togetherWith
+                                    (fadeOut(tween(110)) + slideOutHorizontally(tween(150)) { -it / 5 })
+                            }, label = "Judul catatan") { isIncome ->
+                                Text(if (isIncome) "Catat pemasukan" else "Catat pengeluaran", color = Ink, style = MaterialTheme.typography.titleMedium)
+                            }
+                            FilledTonalButton(onClick = { income = !income }, modifier = Modifier.graphicsLayer { scaleX = swapScale.value; scaleY = swapScale.value }, contentPadding = PaddingValues(12.dp), border = androidx.compose.foundation.BorderStroke(1.dp, if (income) Color(0xFF708565) else Color(0xFFB87570)), colors = ButtonDefaults.filledTonalButtonColors(containerColor = if (income) Color(0xFFD9E1CD) else Color(0xFFF0D4CB), contentColor = if (income) Color(0xFF36502F) else Color(0xFF883F3C))) {
                                 Text(if (income) "Masuk ⇄" else "Keluar ⇄", fontSize = 12.sp)
                             }
                         }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-                            items(if (income) incomeCategories else expenseCategories) { category ->
+                            items(count = if (income) incomeCategories.size else expenseCategories.size) { index ->
+                                val category = (if (income) incomeCategories else expenseCategories)[index]
                                 Column(
-                                    Modifier.width(74.dp).clip(RoundedCornerShape(18.dp)).combinedClickable(enabled = storedEntries != null && !busy, onLongClickLabel = "Isi $category dengan suara", onLongClick = { startVoice = true; editingId = null; ledger.error.value = null; selected = category }, onClick = { startVoice = false; editingId = null; ledger.error.value = null; selected = category }).padding(vertical = 4.dp),
+                                    Modifier.width(74.dp).clip(RoundedCornerShape(18.dp)).combinedClickable(enabled = storedEntries != null && !busy, onLongClickLabel = "Isi $category dengan suara", onLongClick = { editingId = null; ledger.error.value = null; selected = null; voiceEntry = category }, onClick = { voiceEntry = null; closeLedger = false; editingId = null; ledger.error.value = null; selected = category }).padding(vertical = 4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Box(Modifier.size(56.dp).background(Color(0xFFE7DFC3), RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
-                                        Glyph(if (category == "Lainnya") { if (income) "income-other" else "expense-other" } else category, Modifier.size(24.dp))
+                                    AnimatedContent(targetState = category to income, transitionSpec = {
+                                        (fadeIn(tween(160)) + scaleIn(initialScale = .72f, animationSpec = tween(220))) togetherWith
+                                            (fadeOut(tween(120)) + scaleOut(targetScale = .78f, animationSpec = tween(160)))
+                                    }, label = "Ganti ikon kategori") { (name, isIncome) ->
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Box(Modifier.size(56.dp).background(Color(0xFFE7DFC3), RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+                                                Glyph(if (name == "Lainnya") { if (isIncome) "income-other" else "expense-other" } else name, Modifier.size(24.dp))
+                                            }
+                                            Text(name, fontSize = 11.sp)
+                                        }
                                     }
-                                    Text(category, fontSize = 11.sp)
                                 }
                             }
                         }
@@ -252,21 +344,35 @@ internal fun OverviewScreen(modifier: Modifier = Modifier) {
 
                 }
                 "Laporan" -> {
-                    ReportLanding(entries, today) { entry -> editingId = entry.id; income = entry.income; selected = entry.category; ledger.error.value = null }
+                    ReportLanding(entries, today, homeArrival.value) { entry -> editingId = entry.id; income = entry.income; selected = entry.category; ledger.error.value = null }
                 }
                 "Profil" -> SettingsScreen(onBack = { page = "Beranda" })
                 "Tabungan" -> {
-                    SavingsScreen()
+                    SavingsScreen(savingsArrival.value)
                 }
                 else -> Unit
             }
+            }
         }
     }
+    val voice = rememberVoiceEntry(onResult = { text ->
+        parseVoice(text)?.let { draft ->
+            val category = voiceEntry
+            if (category != null) {
+                voiceEntry = null
+                closeLedger = false
+                selected = category
+                // The result is passed into the newly opened bottom sheet, not saved yet.
+                voiceDraft = draft
+            }
+        }
+    }, onDismiss = { voiceEntry = null })
+    LaunchedEffect(voiceEntry) { if (voiceEntry != null) voice() }
     selected?.takeIf { storedEntries != null && (editingId == null || editing != null) }?.let { category ->
         LedgerTransactionSheet(category, income, editing, entries, today, busy, saveError,
-            onSave = { entry -> ledger.save(entry, editing != null) { selected = null; editingId = null } },
-            onDelete = { entry -> ledger.delete(entry) { selected = null; editingId = null } },
-            onDismiss = { selected = null; editingId = null; ledger.error.value = null }, startVoice = startVoice && editing == null)
+            onSave = { entry -> ledger.save(entry, editing != null) { closeLedger = true } },
+            onDelete = { entry -> ledger.delete(entry) { closeLedger = true } },
+            onDismiss = { selected = null; editingId = null; ledger.error.value = null; voiceDraft = null; closeLedger = false }, initialVoiceDraft = voiceDraft, closeRequested = closeLedger)
     }
 }
 
@@ -525,9 +631,13 @@ private fun Amount(label: String, amount: String) {
 }
 
 @Composable
-private fun TodayCalendar() {
+private fun TodayCalendar(arrival: Float) {
     val today = LocalDate.now()
-    Box(Modifier.padding(end = 5.dp).rotate(5f)) {
+    Box(Modifier.padding(end = 5.dp).graphicsLayer {
+        rotationZ = 5f
+        scaleX = 1f + (1f - arrival) * .11f
+        scaleY = 1f - (1f - arrival) * .16f
+    }) {
     Box(Modifier.offset(x = 3.dp, y = 5.dp).matchParentSize().background(Color(0xFFDFCFEC), RoundedCornerShape(14.dp)))
     Column(
         Modifier.width(94.dp).border(1.5.dp, Ink, RoundedCornerShape(14.dp))
@@ -547,8 +657,20 @@ private fun TodayCalendar() {
 }
 
 @Composable
-private fun ReportLanding(entries: List<LedgerEntry>, today: LocalDate, onEdit: (LedgerEntry) -> Unit) {
+private fun ReportLanding(entries: List<LedgerEntry>, today: LocalDate, arrival: Float, onEdit: (LedgerEntry) -> Unit) {
     var showCharts by rememberSaveable { mutableStateOf(false) }
+    val contextForMotion = LocalContext.current
+    val motionEnabled = android.provider.Settings.Global.getFloat(contextForMotion.contentResolver,
+        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    val chartArrival = remember { Animatable(if (motionEnabled) 0f else 1f) }
+    LaunchedEffect(showCharts, motionEnabled) {
+        if (showCharts) {
+            if (motionEnabled) {
+                chartArrival.snapTo(0f)
+                chartArrival.animateTo(1f, tween(170))
+            } else chartArrival.snapTo(1f)
+        }
+    }
     var rangeMenu by remember { mutableStateOf(false) }
     val reportContext = LocalContext.current
     val reportPrefs by remember { com.geldburn.app.data.PreferencesStore(reportContext) }.values.collectAsState(initial = com.geldburn.app.data.AppPreferences())
@@ -703,21 +825,19 @@ private fun ReportLanding(entries: List<LedgerEntry>, today: LocalDate, onEdit: 
             }
         }
         AnimatedContent(targetState = showCharts, transitionSpec = {
-            val direction = if (targetState) 1 else -1
-            (slideInHorizontally(tween(380)) { direction * it / 5 } + fadeIn(tween(300))) togetherWith
-                (slideOutHorizontally(tween(380)) { -direction * it / 5 } + fadeOut(tween(220)))
+            fadeIn(tween(100)) togetherWith fadeOut(tween(70))
         }, label = "Report mode transition") { charts ->
         if (!charts) {
-            ReportTransactions(rangeType, entries.filter { it.date >= bounds.first.toString() && it.date <= reportEnd.toString() }, today, onEdit, transactionFilter) { transactionFilter = it }
+            ReportTransactions(rangeType, entries.filter { it.date >= bounds.first.toString() && it.date <= reportEnd.toString() }, today, onEdit, transactionFilter, arrival) { transactionFilter = it }
         } else {
-            ReportCharts(rangeType, chartOffset, entries, bounds)
+            ReportCharts(rangeType, chartOffset, entries, bounds, chartArrival.value)
         }
         }
     }
 }
 
 @Composable
-internal fun ReportTransactions(rangeType: String, entries: List<LedgerEntry>, today: LocalDate, onEdit: (LedgerEntry) -> Unit, transactionFilter: String = "Semua", onFilterChange: (String) -> Unit = {}) {
+internal fun ReportTransactions(rangeType: String, entries: List<LedgerEntry>, today: LocalDate, onEdit: (LedgerEntry) -> Unit, transactionFilter: String = "Semua", arrival: Float = 1f, onFilterChange: (String) -> Unit = {}) {
     val filterScale = remember { Animatable(1f) }
     var filterReady by remember { mutableStateOf(false) }
     LaunchedEffect(transactionFilter) {
@@ -759,7 +879,10 @@ internal fun ReportTransactions(rangeType: String, entries: List<LedgerEntry>, t
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(heading, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             fontFamily = Nunito, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-        AnimatedContent(targetState = calendarDate, transitionSpec = {
+        AnimatedContent(targetState = calendarDate, modifier = Modifier.graphicsLayer {
+            scaleX = 1f + (1f - arrival) * .07f
+            scaleY = 1f - (1f - arrival) * .1f
+        }, transitionSpec = {
             val direction = if (targetState.isBefore(initialState)) -1 else 1
             (slideInHorizontally(tween(120)) { direction * it / 3 } + fadeIn(tween(100))) togetherWith
                 (slideOutHorizontally(tween(120)) { -direction * it / 3 } + fadeOut(tween(90)))

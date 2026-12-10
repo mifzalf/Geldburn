@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
@@ -36,7 +37,7 @@ private val chartLocale = Locale.forLanguageTag("id-ID")
 private fun rupiah(value: Long) = "Rp${NumberFormat.getIntegerInstance(chartLocale).format(value)}"
 
 @Composable
-internal fun ReportCharts(rangeType: String, rangeOffset: Int = 0, entries: List<com.geldburn.app.data.LedgerEntry> = emptyList(), bounds: Pair<LocalDate, LocalDate>? = null) {
+internal fun ReportCharts(rangeType: String, rangeOffset: Int = 0, entries: List<com.geldburn.app.data.LedgerEntry> = emptyList(), bounds: Pair<LocalDate, LocalDate>? = null, arrival: Float = 1f) {
     val privacy = LocalAmountsHidden.current
     var hidden by rememberSaveable(privacy) { mutableStateOf(privacy) }
     fun displayed(value: Long) = if (hidden) "••••••" else rupiah(value)
@@ -85,7 +86,11 @@ internal fun ReportCharts(rangeType: String, rangeOffset: Int = 0, entries: List
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("${start.format(dateFormat)} – ${today.format(DateTimeFormatter.ofPattern("d MMM yyyy", chartLocale))}",
             color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        Column(Modifier.fillMaxWidth().rotate(2.5f).drawBehind {
+        Column(Modifier.fillMaxWidth().graphicsLayer {
+            translationY = (1f - arrival) * (-25).dp.toPx()
+            scaleX = .96f + .04f * arrival
+            scaleY = .96f + .04f * arrival
+        }.rotate(2.5f).drawBehind {
             drawRoundRect(Color(0xFF4B365F).copy(alpha = .65f), topLeft = Offset(3.dp.toPx(), 6.dp.toPx()),
                 size = size, cornerRadius = CornerRadius(28.dp.toPx()))
         }.clip(RoundedCornerShape(28.dp))
@@ -111,7 +116,11 @@ internal fun ReportCharts(rangeType: String, rangeOffset: Int = 0, entries: List
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).rotate(-2.5f).drawBehind {
+        Column(Modifier.fillMaxWidth().graphicsLayer {
+            translationY = (1f - arrival) * (-25).dp.toPx()
+            scaleX = .96f + .04f * arrival
+            scaleY = .96f + .04f * arrival
+        }.padding(vertical = 8.dp).rotate(-2.5f).drawBehind {
             drawRoundRect(Color(0xFF4B365F).copy(alpha = .55f), topLeft = Offset(3.dp.toPx(), 6.dp.toPx()), size = size, cornerRadius = CornerRadius(28.dp.toPx()))
         }.clip(RoundedCornerShape(28.dp)).background(Paper).joyBackdrop("heatmap").padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val periodLabel = when (rangeType) {

@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -30,7 +31,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SavingsScreen() {
+internal fun SavingsScreen(arrival: Float = 1f) {
     val hidden = LocalAmountsHidden.current
     val model: SavingsViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val storedAccounts by model.accounts.collectAsState()
@@ -47,11 +48,13 @@ internal fun SavingsScreen() {
     var target by rememberSaveable { mutableStateOf("") }
     val amount = target.toLongOrNull()
     var transactionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var closeTransaction by remember { mutableStateOf(false) }
+    var closeAccount by remember { mutableStateOf(false) }
     var menuIndex by remember { mutableIntStateOf(-1) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Tabungan", color = Ink, fontFamily = Nunito, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            FilledTonalIconButton(enabled = !busy && storedAccounts != null && storedEntries != null, onClick = { editId = null; name = ""; target = ""; showForm = true },
+            FilledTonalIconButton(enabled = !busy && storedAccounts != null && storedEntries != null, onClick = { editId = null; name = ""; target = ""; closeAccount = false; showForm = true },
                 modifier = Modifier.size(48.dp), colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Yellow, contentColor = Ink)) {
                 Glyph("plus", Modifier.size(24.dp).semantics { contentDescription = "Buat tabungan" })
             }
@@ -64,11 +67,17 @@ internal fun SavingsScreen() {
             val savedAmount = com.geldburn.app.data.SavingsRepository.savingsBalance(entries, account.id, today)
             val progress = (savedAmount.toFloat() / targetAmount).coerceIn(0f, 1f)
             val formatter = NumberFormat.getIntegerInstance(Locale.forLanguageTag("id-ID"))
-            Column(Modifier.fillMaxWidth().rotate(if (index % 2 == 0) 2.5f else -2.5f).drawBehind {
+            Column(Modifier.fillMaxWidth().graphicsLayer {
+                if (index == 0) {
+                    translationY = (1f - arrival) * (-25).dp.toPx()
+                    scaleX = .96f + .04f * arrival
+                    scaleY = .96f + .04f * arrival
+                }
+            }.rotate(if (index % 2 == 0) 2.5f else -2.5f).drawBehind {
                 drawRoundRect(Ink.copy(alpha = .16f), topLeft = Offset(3.dp.toPx(), 6.dp.toPx()), size = size, cornerRadius = CornerRadius(28.dp.toPx()))
             }.clip(RoundedCornerShape(28.dp)).background(background)
                 .joyBackdrop(if (index % 2 == 0) "income" else "categories")
-                .clickable(enabled = !busy, onClickLabel = "Buka transaksi $title") { transactionId = account.id }
+                .clickable(enabled = !busy, onClickLabel = "Buka transaksi $title") { closeTransaction = false; transactionId = account.id }
                 .padding(horizontal = 24.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(title, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = foreground, modifier = Modifier.weight(1f))
@@ -79,7 +88,7 @@ internal fun SavingsScreen() {
                         DropdownMenu(expanded = menuIndex == index, onDismissRequest = { menuIndex = -1 },
                             offset = androidx.compose.ui.unit.DpOffset(0.dp, 6.dp),
                             shape = RoundedCornerShape(18.dp), containerColor = Paper) {
-                            DropdownMenuItem(enabled = !busy, text = { Text("Edit") }, onClick = { menuIndex = -1; editId = account.id; name = account.name; target = account.target.toString(); showForm = true })
+                            DropdownMenuItem(enabled = !busy, text = { Text("Edit") }, onClick = { menuIndex = -1; editId = account.id; name = account.name; target = account.target.toString(); closeAccount = false; showForm = true })
                             DropdownMenuItem(enabled = !busy, text = { Text("Hapus", color = Color(0xFF883F3C)) }, onClick = { menuIndex = -1; archiveId = account.id })
                         }
                     }
@@ -117,24 +126,20 @@ internal fun SavingsScreen() {
     }
     accounts.firstOrNull { it.id == transactionId }?.let { account -> SavingsTransactionSheet(
         title = account.name, history = entries.filter { it.savingsId == account.id }, busy = busy,
-        onSave = { deposit, value, note, date -> model.transfer(account.id, !deposit, value, note, date) { transactionId = null } },
-        onDismiss = { if (!busy) transactionId = null },
+        onSave = { deposit, value, note, date -> model.transfer(account.id, !deposit, value, note, date) { closeTransaction = true } },
+        onDismiss = { transactionId = null; closeTransaction = false }, closeRequested = closeTransaction,
     ) }
     error?.let { message -> AlertDialog(onDismissRequest = { model.error.value = null }, title = { Text("Tidak dapat menyimpan") }, text = { Text(message) }, confirmButton = { TextButton(onClick = { model.error.value = null }) { Text("Mengerti") } }) }
     archiveId?.let { id -> AlertDialog(onDismissRequest = { if (!busy) archiveId = null }, containerColor = Paper,
         title = { Text("Hapus tabungan?") }, text = { Text("Sisa saldo dikembalikan ke saldo utama. Tabungan diarsipkan dan riwayat tetap tersimpan.") },
         confirmButton = { TextButton(enabled = !busy, onClick = { model.archive(id) { archiveId = null } }) { Text("Hapus") } },
         dismissButton = { TextButton(enabled = !busy, onClick = { archiveId = null }) { Text("Batal") } }) }
-    if (showForm) ModalBottomSheet(
-        onDismissRequest = { if (!busy) showForm = false },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        dragHandle = null, containerColor = Paper,
-    ) {
+    if (showForm) JoyFormSheet(onClosed = { showForm = false; closeAccount = false }, canClose = !busy, closeRequested = closeAccount) { close ->
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (editId == null) "Buat tabungan" else "Edit tabungan", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                IconButton(enabled = !busy, onClick = { showForm = false }) {
+                IconButton(enabled = !busy, onClick = close) {
                     Text("×", fontSize = 28.sp, modifier = Modifier.semantics { contentDescription = "Tutup form" })
                 }
             }
@@ -150,12 +155,12 @@ internal fun SavingsScreen() {
             OutlinedTextField(value = target, onValueChange = { target = it.filter { char -> char in '0'..'9' }.take(12) },
                 prefix = { Text("Rp", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }, placeholder = { Text("0", fontSize = 14.sp) },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp), singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), visualTransformation = rupiahInputTransformation,
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Target nominal Rupiah" },
                 shape = RoundedCornerShape(15.dp), colors = OutlinedTextFieldDefaults.colors(
                     unfocusedContainerColor = Color(0xFFFFFDF4), focusedContainerColor = Color(0xFFFFFDF4)))
             Button(enabled = !busy && name.isNotBlank() && amount != null && amount > 0, onClick = {
-                model.saveAccount(editId, name, amount!!) { showForm = false }
+                model.saveAccount(editId, name, amount!!) { closeAccount = true }
             }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper), shape = RoundedCornerShape(24.dp)) {
                 Text(if (editId == null) "Buat tabungan" else "Simpan perubahan")
