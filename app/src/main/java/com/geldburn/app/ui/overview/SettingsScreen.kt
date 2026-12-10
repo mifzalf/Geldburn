@@ -33,6 +33,7 @@ internal fun SettingsScreen(onBack: () -> Unit) {
     val settingsContext = LocalContext.current
     val periodScope = rememberCoroutineScope()
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
+    var closeSettings by remember { mutableStateOf(false) }
     val preferences = remember { com.geldburn.app.data.PreferencesStore(settingsContext) }
     val saved by preferences.values.collectAsState(initial = com.geldburn.app.data.AppPreferences())
     val name = saved.name
@@ -99,18 +100,17 @@ internal fun SettingsScreen(onBack: () -> Unit) {
             SettingsRow("delete", "Hapus semua data", "Tindakan permanen · perlu konfirmasi", Color(0xFF883F3C)) { sheet = "Hapus semua data" }
         }
     }
-    if (sheet != null) ModalBottomSheet(onDismissRequest = { sheet = null },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), dragHandle = null, containerColor = Paper) {
+    if (sheet != null) JoyFormSheet(onClosed = { sheet = null; closeSettings = false }, closeRequested = closeSettings) { close ->
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(sheet.orEmpty(), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                IconButton(onClick = { sheet = null }) { Text("×", fontSize = 28.sp, modifier = Modifier.semantics { contentDescription = "Tutup pengaturan" }) }
+                IconButton(onClick = close) { Text("×", fontSize = 28.sp, modifier = Modifier.semantics { contentDescription = "Tutup pengaturan" }) }
             }
             HorizontalDivider(color = Ink.copy(alpha = .15f))
             when (sheet) {
                 "Nama panggilan" -> {
                     OutlinedTextField(draftName, { draftName = it.take(40) }, label = { Text("Nama panggilan") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp))
-                    Button(onClick = { periodScope.launch { preferences.text("name", draftName.trim()); sheet = null } }, enabled = draftName.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Simpan") }
+                    Button(onClick = { periodScope.launch { preferences.text("name", draftName.trim()); closeSettings = true } }, enabled = draftName.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Simpan") }
                 }
                 "Avatar" -> {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -185,7 +185,7 @@ internal fun SettingsScreen(onBack: () -> Unit) {
                     var confirmation by remember { mutableStateOf("") }
                     OutlinedTextField(confirmation, { confirmation = it }, label = { Text("Ketik GeldBurnHAPUS untuk konfirmasi") }, modifier = Modifier.fillMaxWidth())
                     Button(enabled = confirmation == "GeldBurnHAPUS", onClick = { periodScope.launch {
-                        try { com.geldburn.app.data.BackupStore(context).reset(); sheet = null }
+                        try { com.geldburn.app.data.BackupStore(context).reset(); closeSettings = true }
                         catch (_: Exception) { notice = "Penghapusan gagal." }
                     } }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF883F3C)), modifier = Modifier.fillMaxWidth()) { Text("Hapus semua data") }
                 }

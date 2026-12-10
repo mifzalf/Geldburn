@@ -29,7 +29,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SavingsTransactionSheet(title: String, history: List<com.geldburn.app.data.LedgerEntry>, busy: Boolean, onSave: (Boolean, Long, String, String) -> Unit, onDismiss: () -> Unit) {
+internal fun SavingsTransactionSheet(title: String, history: List<com.geldburn.app.data.LedgerEntry>, busy: Boolean, onSave: (Boolean, Long, String, String) -> Unit, onDismiss: () -> Unit, closeRequested: Boolean = false) {
     var deposit by rememberSaveable { mutableStateOf(true) }
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
@@ -39,13 +39,12 @@ internal fun SavingsTransactionSheet(title: String, history: List<com.geldburn.a
     val locale = Locale.forLanguageTag("id-ID")
     val typeColor = if (deposit) Color(0xFF36502F) else Color(0xFF883F3C)
     val typeBackground = if (deposit) Color(0xFFD9E1CD) else Color(0xFFF0D4CB)
-    ModalBottomSheet(onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), dragHandle = null, containerColor = Paper) {
+    JoyFormSheet(onClosed = onDismiss, canClose = !busy, closeRequested = closeRequested) { close ->
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                IconButton(onClick = onDismiss) { Text("×", fontSize = 28.sp, modifier = Modifier.semantics { contentDescription = "Tutup form" }) }
+                IconButton(onClick = close, enabled = !busy) { Text("×", fontSize = 28.sp, modifier = Modifier.semantics { contentDescription = "Tutup form" }) }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = { deposit = !deposit },
@@ -66,7 +65,7 @@ internal fun SavingsTransactionSheet(title: String, history: List<com.geldburn.a
                 prefix = { Text("Rp", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }, placeholder = { Text("0", fontSize = 14.sp) },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp), shape = RoundedCornerShape(15.dp),
                 colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Color(0xFFFFFDF4), focusedContainerColor = Color(0xFFFFFDF4)),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, visualTransformation = rupiahInputTransformation,
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Nominal Rupiah" })
             Text("Catatan", fontSize = 12.sp, fontWeight = FontWeight.Bold)
             OutlinedTextField(note, { note = it.take(500) }, placeholder = { Text("Catatan transaksi") },
