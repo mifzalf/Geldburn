@@ -1,88 +1,45 @@
 # Geldburn
 
-Fondasi aplikasi Android native untuk pencatatan keuangan pribadi dengan periode fleksibel.
+**Ruang kecil untuk uangmu.** Aplikasi pencatatan keuangan pribadi untuk Android, berbahasa Indonesia dan dibuat dengan Kotlin + Jetpack Compose. Transaksi disimpan di perangkat: tanpa akun, backend, atau sinkronisasi cloud.
 
-## Status
+<p align="center"><img src="screenshots/beranda.png" alt="Tampilan Beranda Geldburn dengan nominal disembunyikan dan nama disamarkan" width="320"></p>
 
-Prototipe UI Kotlin/Jetpack Compose bergaya Joy: beranda, kartu arus masuk/keluar, laporan, riwayat, dan form transaksi dengan pemilihan tanggal serta pengisian dari riwayat contoh. Seluruh nominal masih data contoh; tombol Simpan belum menyimpan transaksi.
+> Tangkapan layar di atas diambil dari aplikasi dengan **privasi nominal aktif** dan nama panggilan disamarkan. Tidak ada transaksi, nominal, atau data keuangan pribadi yang dipublikasikan. Tanggal pada gambar mengikuti tanggal perangkat saat pemotretan.
 
-Belum ada database, perhitungan keuangan nyata, perekaman suara, atau tutorial. Tidak meminta izin mikrofon atau internet.
+## Unduh dan pasang
 
-## Dokumentasi produk
+**[Unduh APK di GitHub Releases](https://github.com/mifzalf/Geldburn/releases)** — pilih rilis terbaru dan unduh aset `.apk`, lalu buka di Android 8.0 (API 26) atau yang lebih baru. Jika Android meminta izin memasang aplikasi dari sumber ini, berikan izin untuk aplikasi yang membuka file APK. Rilis ini tidak tersedia di Play Store. Periksa SHA-256 aset di catatan rilis sebelum memasang bila ingin memverifikasi unduhan.
 
-Dokumen perencanaan (`docs/`) dan eksplorasi desain (`UIUX/`) disimpan lokal dan tidak disertakan dalam repository publik. Aturan keuangan masih perlu ditinjau sebelum implementasi.
+**Penting untuk pengguna APK debug sebelumnya:** APK rilis memakai tanda tangan **berbeda**. Android tidak dapat memasangnya sebagai pembaruan langsung atas APK debug yang sudah terpasang. **Jangan uninstall atau hapus data sebelum mengekspor backup `.gbk` dan memastikan file backup tersimpan serta bisa ditemukan.** Untuk berpindah, buat backup dari Pengaturan → Backup data, simpan file di luar aplikasi, baru setelah yakin lakukan uninstall debug, pasang APK rilis, lalu Restore data. Restore **mengganti seluruh data**, bukan menggabungkan; periksa kembali data setelahnya. Jika belum siap memigrasikan data, tetap gunakan APK debug yang sudah terpasang. Simpan APK rilis dan kunci tanda tangannya agar pembaruan berikutnya memakai identitas yang sama.
 
-## Struktur dan arsitektur
+## Apa yang bisa dilakukan
 
-Entry point: `MainActivity.kt` → `ui/GeldburnApp.kt` → `ui/overview/OverviewScreen.kt`. Satu modul `app`; UI dikelompokkan per fitur. Repository dan logika murni ditambahkan bersama fitur, tanpa framework DI atau lapisan kosong.
+- **Catat pemasukan dan pengeluaran** dalam Rupiah, lengkap dengan kategori, tanggal, dan catatan; edit atau hapus transaksi dari laporan. Transaksi bertanggal mendatang baru memengaruhi saldo saat tanggalnya tiba. Pengeluaran biasa boleh menyebabkan saldo utama negatif.
+- **Beranda dan Laporan:** lihat saldo, daftar transaksi, filter, grafik arus uang, serta rentang mingguan, bulanan, khusus, atau periode bernama yang berulang tiap bulan.
+- **Tabungan:** buat tujuan dan target, setor/tarik antara saldo utama dan tabungan, lihat riwayat, dan arsipkan tujuan. Setor/tarik dibatasi saldo yang tersedia; perpindahan dana tidak dihitung sebagai pendapatan atau pengeluaran baru.
+- **Ekspor XLSX** dengan sheet *Laporan Keuangan* dan *Simpanan*, termasuk ringkasan, transaksi, mutasi, dan formula Rupiah. Ekspor tetap berisi nominal asli meskipun tampilan nominal disembunyikan.
+- **Backup dan restore `.gbk`:** data dapat disalin secara manual tanpa akun/cloud. Restore mengganti keseluruhan data Geldburn, termasuk data yang sudah ada. Buat backup data saat ini dahulu. Backup berformat JSON plaintext **tanpa password atau enkripsi**; siapa pun yang memegang file dapat membacanya. Format backup lama `GBK1` tidak didukung.
+- **Input suara opsional:** pengenalan suara Android mengisi draft nominal dan catatan; hasilnya bisa diedit dan **tidak disimpan otomatis**. Pemrosesan oleh layanan pengenalan Android belum tentu offline. Tekan lama *Simpan transaksi* pada form kosong untuk memulai.
+- **Pengaturan lokal:** nama panggilan, privasi tampilan nominal, periode pencatatan, dan penghapusan semua data dengan konfirmasi tepat `GeldBurnHAPUS`.
 
-## Toolchain
+## Privasi dan batasan
 
-- JDK 17 untuk Gradle (terpisah dari runtime Android Studio).
-- Gradle Wrapper 8.13; Android Gradle Plugin 8.13.2.
-- Kotlin dan Compose compiler plugin 2.2.21.
-- Compose BOM 2025.10.01; Material 3.
-- Compile/target SDK 36, Build-Tools 36.0.0; minimum Android 8 / API 26.
-- Application ID sementara: `com.geldburn.app`. Pastikan identitas final sebelum publikasi.
+Data keuangan utama tersimpan lokal di perangkat. Tidak ada akun, server Geldburn, atau backup otomatis. Hilangnya perangkat, penghapusan aplikasi, atau migrasi pemasangan tanpa backup dapat menghilangkan data. Simpan cadangan `.gbk` secara aman dan berkala; file XLSX juga berisi data pribadi. Pengaturan sembunyikan nominal hanya menyembunyikan angka **di layar**, bukan mengenkripsi penyimpanan atau file ekspor. Fitur suara menggunakan layanan Android yang tersedia di perangkat dan dapat membutuhkan koneksi jaringan. Aplikasi ini bukan layanan perbankan atau sinkronisasi antargawai.
 
-Versi dipin sebagai baseline kompatibel, bukan klaim versi terbaru. Lint dapat menampilkan saran pembaruan dependency/target SDK. Evaluasi upgrade dan persyaratan Play sebelum rilis.
+## Build dari sumber
 
-## Setup Windows / VS Code
+Persyaratan: JDK 17, Android SDK (compile SDK 36), dan Android Studio atau Gradle wrapper yang tersedia dalam repo.
 
-1. Pasang JDK 17 dan Android SDK Platform 36, Build-Tools 36.0.0, Platform-Tools.
-2. Atur `JAVA_HOME` ke JDK 17 dan `ANDROID_HOME` ke lokasi SDK.
-3. Restart VS Code setelah mengubah environment Windows.
-4. Buat `local.properties` berisi lokasi SDK masing-masing mesin (file ini tidak masuk Git), contoh:
-
-```properties
-sdk.dir=C\:/Users/NAMA/AppData/Local/Android/Sdk
+```bash
+./gradlew assembleDebug testDebugUnitTest lintDebug
 ```
 
-Di mesin pengembangan awal, JDK 17 dan SDK sudah dipasang serta environment pengguna sudah diatur. Jika membuka lewat Android Studio, pilih **Gradle JDK 17** di Settings > Build, Execution, Deployment > Build Tools > Gradle. Jangan menggunakan runtime JDK 25 bawaan Studio untuk Gradle 8.13.
+Di Windows gunakan `gradlew.bat`. APK debug berada di `app/build/outputs/apk/debug/app-debug.apk`. APK debug hanya untuk pengembangan dan ditandatangani kunci debug lokal; tanda tangannya berbeda dari APK GitHub Releases.
 
-## Build dan pemeriksaan
+Untuk membuat APK release yang **ditandatangani dengan kunci milik sendiri**, buat `keystore.properties` lokal (diabaikan Git) berisi `storeFile`, `storePassword`, `keyAlias`, dan `keyPassword`, kemudian jalankan `./gradlew assembleRelease`. Jangan publikasikan keystore atau password; APK dengan kunci yang berbeda tidak dapat memperbarui instalasi yang ada. Pengujian: `./gradlew testDebugUnitTest lintDebug`. Pengujian interaksi di perangkat fisik tetap diperlukan sebelum menyimpulkan perilaku UI terverifikasi.
 
-Jalankan dari root proyek di PowerShell:
+## Kode, kontribusi, dan atribusi
 
-```powershell
-.\gradlew.bat assembleDebug
-.\gradlew.bat lintDebug
-```
+Struktur utama: `app/src/main/java/com/geldburn/app/data/` untuk data dan perhitungan, `app/src/main/java/com/geldburn/app/ui/` untuk antarmuka; keputusan produk dan arsitektur ada di `docs/`. Laporan masalah dan pull request dapat diajukan lewat GitHub tanpa menyertakan backup, ekspor, screenshot berisi data pribadi, atau kredensial.
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`.
-Laporan lint: `app/build/reports/lint-results-debug.html`.
-Belum ada unit test: fondasi ini belum memiliki logika bisnis. Tambahkan pengujian bersama logika uang, periode, dan parser, bukan menganggap build sebagai tes fungsional.
-
-Konfigurasi task VS Code bersifat lokal dan tidak disertakan dalam repository. Perintah Gradle di atas dapat dijalankan langsung dari terminal.
-
-## Menjalankan di HP
-
-Aktifkan USB debugging, hubungkan kabel data, dan setujui dialog otorisasi di HP. Gunakan satu perangkat saat menjalankan instalasi.
-
-```powershell
-& "$env:ANDROID_HOME\platform-tools\adb.exe" devices -l
-.\gradlew.bat installDebug
-& "$env:ANDROID_HOME\platform-tools\adb.exe" shell am start -n com.geldburn.app/.MainActivity
-```
-
-Status `unauthorized` berarti izin perlu disetujui pada HP. Daftar kosong berarti perangkat belum terhubung/terdeteksi. Instalasi tidak otomatis membuka aplikasi. Tidak perlu emulator, Node.js, npm, Expo, Flutter, NDK, atau CMake.
-
-Jika terminal lama belum membaca environment baru:
-
-```powershell
-$env:JAVA_HOME = [Environment]::GetEnvironmentVariable('JAVA_HOME', 'User')
-$env:ANDROID_HOME = [Environment]::GetEnvironmentVariable('ANDROID_HOME', 'User')
-```
-
-Compose Preview tersedia di Android Studio; workflow VS Code menggunakan build/deploy, bukan hot reload. Untuk melepas Gradle daemon setelah selesai: `.\gradlew.bat --stop`.
-
-## Arah pengembangan yang disepakati
-
-1. CRUD manual, Rupiah integer, dan penyimpanan Room.
-2. Periode kalender/siklus gajian; saldo tidak direset dan carry-over bukan pemasukan baru.
-3. Saldo Utama dan Tabungan; perpindahan merupakan transfer, bukan pengeluaran.
-4. Ketuk kategori untuk manual, tekan lama untuk suara. Jenis/kategori mengikuti kartu.
-5. Satu ucapan menjadi satu draft; nominal ambigu wajib dikoreksi; simpan selalu melalui konfirmasi.
-6. Tutorial interaktif opsional, dapat dilewati/diulang, latihan tidak masuk ledger.
-
-Room, parser suara, dependency tambahan, dan arsitektur berlapis belum ditambahkan sampai fiturnya dikerjakan. Pengujian HP diperlukan sebelum menyatakan aplikasi berjalan dengan benar. APK debug bukan artefak rilis produksi.
+Kode sumber tersedia secara publik. **Lisensi untuk kode proyek belum ditetapkan**; keberadaan repo publik bukan izin otomatis untuk menyalin, memodifikasi, atau mendistribusikannya kembali. Lisensi font dan atribusi aset pihak ketiga ada di `app/src/main/assets/licenses/`. Penetapan lisensi proyek menunggu keputusan pemilik.
