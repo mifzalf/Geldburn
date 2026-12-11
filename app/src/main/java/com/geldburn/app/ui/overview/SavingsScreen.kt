@@ -50,11 +50,13 @@ internal fun SavingsScreen(arrival: Float = 1f) {
     var transactionId by rememberSaveable { mutableStateOf<String?>(null) }
     var closeTransaction by remember { mutableStateOf(false) }
     var closeAccount by remember { mutableStateOf(false) }
+    var accountSubmitted by remember { mutableStateOf(false) }
+    LaunchedEffect(error) { if (error != null) accountSubmitted = false }
     var menuIndex by remember { mutableIntStateOf(-1) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Tabungan", color = Ink, fontFamily = Nunito, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            FilledTonalIconButton(enabled = !busy && storedAccounts != null && storedEntries != null, onClick = { editId = null; name = ""; target = ""; closeAccount = false; showForm = true },
+            FilledTonalIconButton(enabled = !busy && storedAccounts != null && storedEntries != null, onClick = { editId = null; name = ""; target = ""; closeAccount = false; accountSubmitted = false; showForm = true },
                 modifier = Modifier.size(48.dp), colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Yellow, contentColor = Ink)) {
                 Glyph("plus", Modifier.size(24.dp).semantics { contentDescription = "Buat tabungan" })
             }
@@ -88,7 +90,7 @@ internal fun SavingsScreen(arrival: Float = 1f) {
                         DropdownMenu(expanded = menuIndex == index, onDismissRequest = { menuIndex = -1 },
                             offset = androidx.compose.ui.unit.DpOffset(0.dp, 6.dp),
                             shape = RoundedCornerShape(18.dp), containerColor = Paper) {
-                            DropdownMenuItem(enabled = !busy, text = { Text("Edit") }, onClick = { menuIndex = -1; editId = account.id; name = account.name; target = account.target.toString(); closeAccount = false; showForm = true })
+                            DropdownMenuItem(enabled = !busy, text = { Text("Edit") }, onClick = { menuIndex = -1; editId = account.id; name = account.name; target = account.target.toString(); closeAccount = false; accountSubmitted = false; showForm = true })
                             DropdownMenuItem(enabled = !busy, text = { Text("Hapus", color = Color(0xFF883F3C)) }, onClick = { menuIndex = -1; archiveId = account.id })
                         }
                     }
@@ -125,7 +127,7 @@ internal fun SavingsScreen(arrival: Float = 1f) {
         }
     }
     accounts.firstOrNull { it.id == transactionId }?.let { account -> SavingsTransactionSheet(
-        title = account.name, history = entries.filter { it.savingsId == account.id }, busy = busy,
+        title = account.name, history = entries.filter { it.savingsId == account.id }, busy = busy, error = error,
         onSave = { deposit, value, note, date -> model.transfer(account.id, !deposit, value, note, date) { closeTransaction = true } },
         onDismiss = { transactionId = null; closeTransaction = false }, closeRequested = closeTransaction,
     ) }
@@ -159,7 +161,8 @@ internal fun SavingsScreen(arrival: Float = 1f) {
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Target nominal Rupiah" },
                 shape = RoundedCornerShape(15.dp), colors = OutlinedTextFieldDefaults.colors(
                     unfocusedContainerColor = Color(0xFFFFFDF4), focusedContainerColor = Color(0xFFFFFDF4)))
-            Button(enabled = !busy && name.isNotBlank() && amount != null && amount > 0, onClick = {
+            Button(enabled = !busy && !accountSubmitted && name.isNotBlank() && amount != null && amount > 0, onClick = {
+                accountSubmitted = true
                 model.saveAccount(editId, name, amount!!) { closeAccount = true }
             }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper), shape = RoundedCornerShape(24.dp)) {

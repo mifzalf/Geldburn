@@ -36,14 +36,7 @@ internal fun JoyFormSheet(
     content: @Composable ColumnScope.(close: () -> Unit) -> Unit,
 ) {
     var closing by remember { mutableStateOf(false) }
-    var gestureClose by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true,
-        confirmValueChange = { target ->
-            if (target == androidx.compose.material3.SheetValue.Hidden && !closing) {
-                if (canClose) gestureClose = true
-                false
-            } else true
-        })
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val lift = remember { Animatable(12f) }
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -72,13 +65,12 @@ internal fun JoyFormSheet(
                         0f at 140
                     })
                 }
-                sheetState.hide()
-                onClosed()
+                try { sheetState.hide() } finally { onClosed() }
             }
         }
     }
-    LaunchedEffect(closeRequested, gestureClose, canClose) {
-        if ((closeRequested || gestureClose) && canClose) close()
+    LaunchedEffect(closeRequested, canClose) {
+        if (closeRequested && canClose) close()
     }
     ModalBottomSheet(onDismissRequest = close, sheetState = sheetState,
         modifier = Modifier.offset { IntOffset(0, with(density) { lift.value.dp.toPx() }.roundToInt()) },

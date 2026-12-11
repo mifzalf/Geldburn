@@ -41,6 +41,8 @@ internal fun LedgerTransactionSheet(initialCategory: String, initialIncome: Bool
     val voice = rememberVoiceEntry(onResult = { text -> parseVoice(text)?.let { amount = it.amount.toString(); note = it.note } })
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var submitted by remember { mutableStateOf(false) }
+    LaunchedEffect(error) { if (error != null) submitted = false }
     val context = LocalContext.current
     val date = LocalDate.parse(dateText)
     val categories = if (income) listOf("Gaji", "Bonus", "Hadiah", "Penjualan", "Lainnya") else listOf("Makan", "Transport", "Belanja", "Tagihan", "Hiburan", "Lainnya")
@@ -84,15 +86,18 @@ internal fun LedgerTransactionSheet(initialCategory: String, initialIncome: Bool
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
             Surface(shape = RoundedCornerShape(50), color = Ink, contentColor = Paper) {
                 Box(Modifier.fillMaxWidth().heightIn(min = 54.dp).combinedClickable(
-                    enabled = !busy, role = Role.Button,
+                    enabled = !busy && !submitted, role = Role.Button,
                     onLongClickLabel = "Isi transaksi dengan suara",
                     onLongClick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); voice() },
                     onClick = {
                         val value = amount.toLongOrNull()
-                        if (value != null && value > 0) onSave(LedgerEntry(id = entryId, income = income, category = category, amount = value, note = note.trim(), date = dateText, createdAt = original?.createdAt ?: System.currentTimeMillis()))
+                        if (value != null && value > 0) {
+                            submitted = true
+                            onSave(LedgerEntry(id = entryId, income = income, category = category, amount = value, note = note.trim(), date = dateText, createdAt = original?.createdAt ?: System.currentTimeMillis()))
+                        }
                     }
                 ).padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    Text(if (busy) "Menyimpan…" else if (original == null) "Simpan transaksi" else "Simpan perubahan", style = MaterialTheme.typography.labelLarge)
+                    Text(if (busy || submitted) "Menyimpan…" else if (original == null) "Simpan transaksi" else "Simpan perubahan", style = MaterialTheme.typography.labelLarge)
                 }
             }
             if (original != null) TextButton(onClick = { confirmDelete = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Hapus transaksi", color = Color(0xFF883F3C)) }

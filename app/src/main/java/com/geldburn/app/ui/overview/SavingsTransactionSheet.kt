@@ -29,7 +29,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SavingsTransactionSheet(title: String, history: List<com.geldburn.app.data.LedgerEntry>, busy: Boolean, onSave: (Boolean, Long, String, String) -> Unit, onDismiss: () -> Unit, closeRequested: Boolean = false) {
+internal fun SavingsTransactionSheet(title: String, history: List<com.geldburn.app.data.LedgerEntry>, busy: Boolean, error: String?, onSave: (Boolean, Long, String, String) -> Unit, onDismiss: () -> Unit, closeRequested: Boolean = false) {
     var deposit by rememberSaveable { mutableStateOf(true) }
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
@@ -39,6 +39,8 @@ internal fun SavingsTransactionSheet(title: String, history: List<com.geldburn.a
     val locale = Locale.forLanguageTag("id-ID")
     val typeColor = if (deposit) Color(0xFF36502F) else Color(0xFF883F3C)
     val typeBackground = if (deposit) Color(0xFFD9E1CD) else Color(0xFFF0D4CB)
+    var submitted by remember { mutableStateOf(false) }
+    LaunchedEffect(error) { if (error != null) submitted = false }
     JoyFormSheet(onClosed = onDismiss, canClose = !busy, closeRequested = closeRequested) { close ->
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -92,7 +94,7 @@ internal fun SavingsTransactionSheet(title: String, history: List<com.geldburn.a
                     }
                 }
             } else Text("Belum ada riwayat tabungan.", fontSize = 12.sp, color = Ink.copy(alpha = .65f))
-            Button(onClick = { onSave(deposit, amount.toLong(), note, dateValue) }, enabled = !busy && (amount.toLongOrNull() ?: 0) > 0,
+            Button(onClick = { submitted = true; onSave(deposit, amount.toLong(), note, dateValue) }, enabled = !busy && !submitted && (amount.toLongOrNull() ?: 0) > 0,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(24.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) {
                 Text(if (deposit) "Setor ke tabungan" else "Tarik ke saldo utama")
