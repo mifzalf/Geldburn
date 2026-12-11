@@ -23,9 +23,10 @@ keystore.properties
 *.aab
 *.hprof
 
-# Local demo data and its generator (not shipped)
+# Local demo and personal backup conversion (not shipped)
 /test-data/
 /scripts/generate-demo.cjs
+/scripts/convert-aureus-backup.cjs
 
 # Runtime databases and exported financial data
 *.db

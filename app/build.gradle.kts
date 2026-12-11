@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,17 +7,21 @@ plugins {
     id("org.jetbrains.kotlin.kapt")
 }
 
+val releaseSigning = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use(::load)
+}
+
 android {
     namespace = "com.geldburn.app"
     compileSdk = 36
 
     defaultConfig {
-        // Development identity; confirm ownership before publishing.
         applicationId = "com.geldburn.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -28,6 +34,19 @@ android {
         jvmTarget = "17"
     }
 
+    signingConfigs {
+        if (releaseSigning.isNotEmpty()) create("release") {
+            storeFile = rootProject.file(requireNotNull(releaseSigning.getProperty("storeFile")))
+            storePassword = requireNotNull(releaseSigning.getProperty("storePassword"))
+            keyAlias = requireNotNull(releaseSigning.getProperty("keyAlias"))
+            keyPassword = requireNotNull(releaseSigning.getProperty("keyPassword"))
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            if (releaseSigning.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
+        }
+    }
     buildFeatures {
         compose = true
     }
