@@ -14,7 +14,7 @@
 
 ## Apa yang bisa dilakukan
 
-- **Catat pemasukan dan pengeluaran** dalam Rupiah, lengkap dengan kategori, tanggal, dan catatan; edit atau hapus transaksi dari laporan. Transaksi bertanggal mendatang baru memengaruhi saldo saat tanggalnya tiba. Pengeluaran biasa boleh menyebabkan saldo utama negatif.
+- **Catat pemasukan dan pengeluaran** dalam Rupiah, lengkap dengan kategori, tanggal, dan catatan; edit atau hapus transaksi dari laporan. Kategori pengeluaran memisahkan **Makan** (makanan harian), **Jajan** (makanan/minuman selingan), dan **Rumah Tangga** (misalnya kost dan listrik); pemasukan memiliki kategori **Pemberian**. Transaksi bertanggal mendatang baru memengaruhi saldo saat tanggalnya tiba. Pengeluaran biasa boleh menyebabkan saldo utama negatif.
 - **Beranda dan Laporan:** lihat saldo, daftar transaksi, filter, grafik arus uang, serta rentang mingguan, bulanan, khusus, atau periode bernama yang berulang tiap bulan.
 - **Tabungan:** buat tujuan dan target, setor/tarik antara saldo utama dan tabungan, lihat riwayat, dan arsipkan tujuan. Setor/tarik dibatasi saldo yang tersedia; perpindahan dana tidak dihitung sebagai pendapatan atau pengeluaran baru.
 - **Ekspor XLSX** dengan sheet *Laporan Keuangan* dan *Simpanan*, termasuk ringkasan, transaksi, mutasi, dan formula Rupiah. Ekspor tetap berisi nominal asli meskipun tampilan nominal disembunyikan.
