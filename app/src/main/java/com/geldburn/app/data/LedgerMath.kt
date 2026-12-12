@@ -5,8 +5,8 @@ import java.time.YearMonth
 import java.time.format.DateTimeParseException
 
 object LedgerMath {
-    private val incomeCategories = setOf("Gaji", "Bonus", "Hadiah", "Penjualan", "Lainnya")
-    private val expenseCategories = setOf("Makan", "Transport", "Belanja", "Tagihan", "Hiburan", "Lainnya")
+    private val incomeCategories = setOf("Gaji", "Bonus", "Pemberian", "Hadiah", "Penjualan", "Lainnya")
+    private val expenseCategories = setOf("Makan", "Jajan", "Rumah Tangga", "Transport", "Belanja", "Tagihan", "Hiburan", "Lainnya")
 
     fun validate(entry: LedgerEntry) {
         require(entry.amount in 1L..999_999_999_999L)

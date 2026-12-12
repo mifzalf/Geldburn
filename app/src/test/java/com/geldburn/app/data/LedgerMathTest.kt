@@ -46,6 +46,16 @@ class LedgerMathTest {
         assertEquals("2026-07-24", Periods.range(LocalDate.parse("2026-07-01"), rows).second.toString())
     }
 
+    @Test fun newCategoriesCanBeSavedAndRestored() {
+        val rows = listOf(entry(false, 10, "2026-12-01", "Makan"),
+            entry(false, 20, "2026-12-01", "Jajan"),
+            entry(false, 30, "2026-12-01", "Rumah Tangga"),
+            entry(true, 40, "2026-12-01", "Pemberian"))
+        rows.forEach(LedgerMath::validate)
+        BackupStore.validate(BackupStore.Snapshot(rows, emptyList(), emptyList()))
+        assertThrows(IllegalArgumentException::class.java) { LedgerMath.validate(rows[0].copy(category = "Tidak Ada")) }
+    }
+
     @Test fun validationAndOverflow() {
         val valid = entry(true, 1, "2024-02-29")
         LedgerMath.validate(valid)

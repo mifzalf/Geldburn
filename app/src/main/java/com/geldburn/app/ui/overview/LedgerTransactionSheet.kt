@@ -45,7 +45,7 @@ internal fun LedgerTransactionSheet(initialCategory: String, initialIncome: Bool
     LaunchedEffect(error) { if (error != null) submitted = false }
     val context = LocalContext.current
     val date = LocalDate.parse(dateText)
-    val categories = if (income) listOf("Gaji", "Bonus", "Hadiah", "Penjualan", "Lainnya") else listOf("Makan", "Transport", "Belanja", "Tagihan", "Hiburan", "Lainnya")
+    val categories = if (income) incomeCategories else expenseCategories
     JoyFormSheet(onClosed = onDismiss, canClose = !busy, closeRequested = closeRequested) { close ->
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

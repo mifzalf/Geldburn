@@ -71,8 +71,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 private val id = Locale.forLanguageTag("id-ID")
-private val expenseCategories = listOf("Makan", "Transport", "Belanja", "Tagihan", "Hiburan", "Lainnya")
-private val incomeCategories = listOf("Gaji", "Bonus", "Hadiah", "Penjualan", "Lainnya")
+internal val expenseCategories = listOf("Makan", "Jajan", "Rumah Tangga", "Transport", "Belanja", "Tagihan", "Hiburan", "Lainnya")
+internal val incomeCategories = listOf("Gaji", "Bonus", "Pemberian", "Hadiah", "Penjualan", "Lainnya")
 
 // Gently bowed edges and unequal corners, matching Joy's hand-shaped balance card.
 private val FlameShape = GenericShape { size, _ ->
@@ -1107,12 +1107,15 @@ internal fun Glyph(name: String, modifier: Modifier = Modifier, color: Color = I
                 circle(6.5f,17f,2.5f); circle(17.5f,17f,2.5f)
             }
             "Makan" -> { line(4f,3f,4f,9f); line(7f,3f,7f,21f); line(10f,3f,10f,9f); line(4f,9f,10f,9f); line(18f,3f,18f,21f); line(18f,3f,15f,11f); line(15f,11f,18f,11f) }
+            "Jajan" -> { line(4f,9f,18f,9f); line(5f,9f,7f,20f); line(18f,9f,16f,20f); line(7f,20f,16f,20f); line(18f,3f,14f,14f); line(13f,5f,21f,5f) }
+            "Rumah Tangga" -> { outline(2f to 11f,12f to 3f,22f to 11f,20f to 11f,20f to 21f,4f to 21f,4f to 11f); rect(10f,14f,4f,7f) }
             "Belanja" -> { rect(4f,7f,16f,14f); arc(8f,2f,8f,10f,180f,180f) }
             "Hiburan" -> { rect(3f,6f,18f,12f); line(7f,9f,7f,15f); line(4f,12f,10f,12f); dot(16f,10f); dot(18f,14f) }
             "expense-other", "Lainnya" -> { rect(3f,3f,6f,6f); rect(15f,3f,6f,6f); rect(3f,15f,6f,6f); rect(15f,15f,6f,6f) }
             "Gaji" -> { rect(3f,8f,18f,12f); rect(8f,3f,8f,5f); line(3f,13f,21f,13f); line(10f,13f,10f,16f); line(10f,16f,14f,16f); line(14f,16f,14f,13f) }
             "Bonus" -> { outline(12f to 2f,15f to 8f,22f to 9f,17f to 14f,18f to 21f,12f to 18f,6f to 21f,7f to 14f,2f to 9f,9f to 8f) }
             "Hadiah" -> { rect(3f,8f,18f,5f); rect(5f,13f,14f,8f); line(12f,8f,12f,21f); arc(5f,2f,7f,6f,0f,360f); arc(12f,2f,7f,6f,0f,360f) }
+            "Pemberian" -> { circle(12f,7f,3f); line(5f,19f,5f,16f); line(5f,16f,10f,13f); line(10f,13f,16f,15f); line(16f,15f,21f,12f); line(21f,12f,21f,17f); line(21f,17f,15f,21f); line(15f,21f,9f,21f) }
             "Penjualan" -> { outline(3f to 3f,12f to 3f,22f to 13f,13f to 22f,3f to 12f); circle(7f,7f,1.5f); line(11f,14f,15f,10f) }
             "income-other" -> { line(12f,3f,12f,14f); line(8f,10f,12f,14f); line(16f,10f,12f,14f); line(3f,14f,3f,21f); line(3f,21f,21f,21f); line(21f,21f,21f,14f) }
             "motorcycle" -> { circle(5f,17f,3f); circle(19f,17f,3f); line(5f,17f,10f,11f); line(10f,11f,16f,11f); line(16f,11f,19f,17f); line(16f,11f,15f,6f); line(15f,6f,19f,6f); line(6f,10f,11f,10f) }
